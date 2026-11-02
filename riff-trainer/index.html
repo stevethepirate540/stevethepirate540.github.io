@@ -1,0 +1,875 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Riff Trainer</title>
+    <style>
+      :root {
+        --bg: #e9eff6;
+        --card: #ffffff;
+        --card-2: #f2f6fb;
+        --ink: #17324e;
+        --muted: #5b7186;
+        --line: #c9d6e4;
+        --accent: #1d4e79;
+        --accent-ink: #ffffff;
+        --accent-soft: #d7e6f5;
+        --green: #1e9e62;
+        --amber: #cf8a06;
+        --red: #d64545;
+        --shadow: 0 1px 3px rgba(23, 50, 78, 0.10);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0d1826;
+          --card: #152639;
+          --card-2: #1a2f47;
+          --ink: #e6eef7;
+          --muted: #93a9bf;
+          --line: #2a4258;
+          --accent: #5ea3dd;
+          --accent-ink: #0d1826;
+          --accent-soft: #1d3a56;
+          --green: #35c37f;
+          --amber: #e8a723;
+          --red: #ef6a6a;
+          --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        background: var(--bg);
+        color: var(--ink);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        line-height: 1.45;
+      }
+      .wrap { max-width: 560px; margin: 0 auto; padding: 18px 14px 40px; }
+      header h1 { font-size: 24px; line-height: 1.2; margin: 4px 0 2px; letter-spacing: -0.01em; }
+      header h1 .proto { color: var(--muted); font-weight: 600; font-size: 16px; }
+      .artist { color: var(--muted); font-size: 14px; margin: 0 0 8px; }
+      .howto { font-size: 15px; margin: 0 0 14px; }
+      .howto strong { color: var(--accent); }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        box-shadow: var(--shadow);
+        padding: 14px;
+        margin-bottom: 14px;
+      }
+      .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 0 0 10px; font-weight: 700; }
+
+      /* Mode switch */
+      .mode-switch {
+        display: flex; background: var(--card-2); border: 1px solid var(--line);
+        border-radius: 12px; padding: 4px; margin-bottom: 14px; gap: 4px;
+      }
+      .mode-switch button {
+        flex: 1; appearance: none; border: 0; background: transparent; color: var(--muted);
+        font: inherit; font-weight: 600; font-size: 15px; padding: 9px 6px; border-radius: 9px; cursor: pointer;
+      }
+      .mode-switch button.active { background: var(--accent); color: var(--accent-ink); }
+
+      /* Mic card */
+      .mic-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+      .btn {
+        appearance: none; border: 0; cursor: pointer; font: inherit; font-weight: 700;
+        border-radius: 12px; padding: 12px 18px; font-size: 16px;
+        background: var(--accent); color: var(--accent-ink);
+        display: inline-flex; align-items: center; gap: 8px;
+      }
+      .btn:active { transform: translateY(1px); }
+      .btn.secondary { background: var(--card-2); color: var(--ink); border: 1px solid var(--line); }
+      .btn.small { padding: 9px 14px; font-size: 14px; border-radius: 10px; }
+      .btn:disabled { opacity: 0.45; cursor: default; }
+      .mic-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex: none; }
+      .mic-dot.on { background: var(--red); box-shadow: 0 0 0 4px rgba(214, 69, 69, 0.18); }
+      .mic-status { font-size: 14px; color: var(--muted); }
+      .mic-error {
+        display: none; margin-top: 12px; background: var(--card-2); border: 1px solid var(--line);
+        border-radius: 10px; padding: 10px 12px; font-size: 14px;
+      }
+      .mic-error.show { display: block; }
+      .readout { display: flex; align-items: baseline; gap: 14px; margin-top: 14px; flex-wrap: wrap; }
+      .read-note { font-size: 44px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; min-width: 110px; }
+      .read-note small { font-size: 22px; color: var(--muted); font-weight: 700; }
+      .read-side { font-size: 14px; color: var(--muted); }
+      .read-side .freq { font-size: 17px; color: var(--ink); font-weight: 700; }
+      .read-side .pos { color: var(--ink); font-weight: 600; }
+      .target-line { margin-top: 8px; font-size: 14px; color: var(--muted); }
+      .target-line strong { color: var(--accent); }
+      .cents-wrap { margin-top: 12px; }
+      .cents-track { position: relative; height: 14px; background: var(--card-2); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+      .cents-zone { position: absolute; top: 0; bottom: 0; left: 38%; width: 24%; background: var(--accent-soft); }
+      .cents-center { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: var(--muted); }
+      .cents-dot {
+        position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%;
+        background: var(--muted); transform: translate(-50%, -50%); left: 50%;
+        transition: left 60ms linear, background 120ms;
+      }
+      .cents-labels { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 4px; }
+      .cents-text { font-size: 13px; color: var(--muted); margin-top: 2px; min-height: 18px; }
+      .level-wrap { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 11px; color: var(--muted); }
+      .level-track { flex: 1; height: 6px; background: var(--card-2); border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
+      .level-fill { height: 100%; width: 0%; background: var(--accent); transition: width 60ms linear; }
+      .fine-print { font-size: 12.5px; color: var(--muted); margin: 12px 0 0; }
+
+      /* Player */
+      #staffCanvas { display: block; width: 100%; height: 196px; }
+      .riff-caption { font-size: 13px; color: var(--muted); margin-top: 6px; text-align: center; }
+      .riff-caption b { color: var(--ink); letter-spacing: 0.04em; }
+      .score-bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 12px; }
+      .score-item { font-size: 14px; color: var(--muted); }
+      .score-item b { color: var(--ink); font-size: 18px; }
+      .dots { display: flex; gap: 5px; margin-left: auto; }
+      .dots span { width: 11px; height: 11px; border-radius: 50%; background: var(--card-2); border: 1px solid var(--line); }
+      .dots span.hit { background: var(--green); border-color: var(--green); }
+      .dots span.missed { background: var(--red); border-color: var(--red); }
+      .dots span.wrong { background: var(--amber); border-color: var(--amber); }
+      .transport { display: flex; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+      .transport .btn svg { display: block; }
+      .tempo { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+      .tempo label { font-size: 13px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+      .tempo output { font-size: 14px; font-weight: 700; min-width: 64px; }
+      input[type="range"] { flex: 1; accent-color: var(--accent); height: 28px; }
+      .hear-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+      .switch { display: inline-flex; flex: none; }
+      .switch input {
+        appearance: none; -webkit-appearance: none; width: 48px; height: 28px; margin: 0;
+        border-radius: 14px; background: var(--line); position: relative; cursor: pointer;
+        transition: background 150ms; flex: none; outline-offset: 2px;
+      }
+      .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.3); transition: left 150ms; }
+      .switch input:checked { background: var(--accent); }
+      .switch input:checked::after { left: 23px; }
+      .hear-row .lbl { font-size: 14px; font-weight: 600; }
+      .hear-row .hint { font-size: 12.5px; color: var(--muted); }
+      .result {
+        display: none; margin-top: 14px; background: var(--accent-soft); border-radius: 10px; padding: 12px;
+        font-size: 15px;
+      }
+      .result.show { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+      .result .btn { margin-left: auto; }
+
+      /* Free play */
+      #fretCanvas { display: block; width: 100%; height: 168px; }
+      .free-note { font-size: 15px; margin-top: 8px; }
+      .free-note b { color: var(--accent); }
+      [hidden] { display: none !important; }
+
+      /* ---------- Tablet landscape: table-top layout ----------
+         Wide scrolling lane on the left, microphone/readout panel on the
+         right, transport controls as a bar under the staff — everything
+         reachable without scrolling. Phone and portrait are unchanged. */
+      @media (min-width: 1000px) and (orientation: landscape) {
+        .wrap {
+          max-width: none;
+          height: 100vh;
+          height: 100dvh;
+          padding: 12px 16px 14px;
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) 344px;
+          grid-template-rows: auto auto minmax(0, 1fr);
+          column-gap: 14px;
+          row-gap: 10px;
+        }
+        header { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+        header h1 { font-size: 26px; margin: 0; }
+        .artist { margin: 0; font-size: 15px; }
+        .howto { margin: 0 0 0 auto; font-size: 14px; max-width: 460px; }
+        .mode-switch { grid-column: 1 / -1; grid-row: 2; margin-bottom: 0; }
+        .mode-switch button { padding: 11px 6px; font-size: 16px; }
+        .card { margin-bottom: 0; }
+        #micCard { grid-column: 2; grid-row: 3; overflow-y: auto; padding: 16px; }
+        #playSection, #freeSection { grid-column: 1; grid-row: 3; }
+        #playSection { display: flex; flex-wrap: wrap; align-content: flex-start; column-gap: 20px; padding: 16px 18px; }
+        #playSection h2 { flex: 0 0 100%; }
+        #staffCanvas { flex: 0 0 100%; height: clamp(300px, 48vh, 470px); }
+        .riff-caption { flex: 0 0 100%; font-size: 14.5px; }
+        .score-bar { margin-top: 12px; }
+        .score-item { font-size: 15px; }
+        .score-item b { font-size: 20px; }
+        .dots span { width: 13px; height: 13px; }
+        .transport { margin-top: 12px; }
+        .tempo { flex: 1 1 230px; margin-top: 12px; }
+        .tempo label { font-size: 14px; }
+        input[type="range"] { height: 36px; }
+        .hear-row { flex: 0 0 100%; margin-top: 10px; }
+        .result { flex: 0 0 100%; }
+        .btn { padding: 14px 22px; font-size: 17px; }
+        .btn.small { padding: 11px 16px; font-size: 15px; }
+        .read-note { font-size: 58px; min-width: 128px; }
+        .read-note small { font-size: 26px; }
+        .mic-status { font-size: 15px; }
+        #fretCanvas { height: clamp(280px, 42vh, 430px); }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <h1>Smoke on the Water — Riff Trainer <span class="proto">(Prototype)</span></h1>
+        <p class="artist">Deep Purple · the main riff · every note on the G string, standard tuning</p>
+        <p class="howto"><strong>How to use:</strong> start the mic, press Play, and play each note as its number crosses the line. Green = nailed it.</p>
+      </header>
+
+      <section class="card" id="micCard" aria-label="Microphone and note readout">
+        <h2>Microphone</h2>
+        <div class="mic-top">
+          <button class="btn" id="micBtn" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 19v3"/></svg>
+            <span id="micBtnText">Start listening</span>
+          </button>
+          <span class="mic-dot" id="micDot" aria-hidden="true"></span>
+          <span class="mic-status" id="micStatus">Mic is off — tap Start listening, then play a note.</span>
+        </div>
+        <div class="mic-error" id="micError" role="alert"></div>
+
+        <div class="readout">
+          <div class="read-note" id="readNote">—</div>
+          <div class="read-side">
+            <div class="freq" id="readFreq">No note detected</div>
+            <div class="pos" id="readPos">Play a single note and it will show up here.</div>
+          </div>
+        </div>
+        <div class="target-line" id="targetLine">Target: press Play and the note you need will appear here.</div>
+
+        <div class="cents-wrap" aria-label="Tuning meter">
+          <div class="cents-track">
+            <div class="cents-zone"></div>
+            <div class="cents-center"></div>
+            <div class="cents-dot" id="centsDot"></div>
+          </div>
+          <div class="cents-labels"><span>50¢ flat</span><span>in tune</span><span>50¢ sharp</span></div>
+          <div class="cents-text" id="centsText"></div>
+        </div>
+        <div class="level-wrap"><span>Level</span><div class="level-track"><div class="level-fill" id="levelFill"></div></div></div>
+
+        <p class="fine-print">Detection hears one note at a time (no chords) and works best with a clean amp tone in a quiet room. The mic stays on this device — nothing is recorded or uploaded.</p>
+      </section>
+
+      <div class="mode-switch" role="tablist" aria-label="Mode">
+        <button type="button" id="modePlay" class="active">Play along</button>
+        <button type="button" id="modeFree">Free play</button>
+      </div>
+
+      <section class="card" id="playSection" aria-label="Scrolling riff player">
+        <h2>The riff</h2>
+        <canvas id="staffCanvas"></canvas>
+        <p class="riff-caption">G string frets: <b>0 · 3 · 5</b> &nbsp;|&nbsp; <b>0 · 3 · 6 · 5</b> &nbsp;|&nbsp; <b>0 · 3 · 5 · 3 · 0</b></p>
+
+        <div class="score-bar">
+          <span class="score-item">Hits <b id="scoreHits">0 / 12</b></span>
+          <span class="score-item">Streak <b id="scoreStreak">0</b></span>
+          <span class="score-item">Best <b id="scoreBest">0</b></span>
+          <div class="dots" id="dots" aria-hidden="true"></div>
+        </div>
+
+        <div class="transport">
+          <button class="btn" id="playBtn" type="button">
+            <svg id="playIcon" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>
+            <span id="playLabel">Play</span>
+          </button>
+          <button class="btn secondary" id="restartBtn" type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+            Restart
+          </button>
+        </div>
+
+        <div class="tempo">
+          <label for="tempoRange">Tempo</label>
+          <input type="range" id="tempoRange" min="40" max="120" step="1" value="72" />
+          <output id="tempoVal" for="tempoRange">72 BPM</output>
+        </div>
+
+        <div class="hear-row">
+          <span class="switch">
+            <input type="checkbox" id="hearToggle" aria-label="Hear it — play each note as it crosses the line" />
+          </span>
+          <span class="lbl">Hear it</span>
+          <span class="hint">Plays each note as it crosses the line. Off by default so it never fights the mic — use headphones if you listen and play at once.</span>
+        </div>
+
+        <div class="result" id="resultPanel">
+          <span id="resultText"></span>
+          <button class="btn small" id="againBtn" type="button">Play it again</button>
+        </div>
+      </section>
+
+      <section class="card" id="freeSection" aria-label="Free play" hidden>
+        <h2>Free play — what am I playing?</h2>
+        <canvas id="fretCanvas"></canvas>
+        <p class="free-note" id="freePos">Start the mic and play any single note — its name appears up top and its position shows here.</p>
+        <p class="fine-print">This is the quickest way to check the detection itself: play an open string and see if the readout names it. If single notes read correctly here, the judging in Play along will too.</p>
+      </section>
+    </div>
+
+    <script>
+      "use strict";
+
+      /* ---------- Riff data ---------- */
+      // Strings in display order, top to bottom (conventional tab).
+      var STRINGS = [
+        { label: "e", name: "high e", midi: 64 },
+        { label: "B", name: "B",      midi: 59 },
+        { label: "G", name: "G",      midi: 55 },
+        { label: "D", name: "D",      midi: 50 },
+        { label: "A", name: "A",      midi: 45 },
+        { label: "E", name: "low E",  midi: 40 }
+      ];
+      var G_INDEX = 2;               // the G string line
+      var G_OPEN_FREQ = 196.00;      // G3
+      var G_OPEN_MIDI = 55;
+
+      var PHRASES = [
+        [0, 3, 5],
+        [0, 3, 6, 5],
+        [0, 3, 5, 3, 0]
+      ];
+      // Build the note list: 1 beat per note, last note of each phrase held 2 beats.
+      var NOTES = [];
+      (function buildNotes() {
+        var beat = 0;
+        PHRASES.forEach(function (frets, p) {
+          frets.forEach(function (fret, i) {
+            var held = i === frets.length - 1;
+            NOTES.push({
+              fret: fret,
+              phrase: p,
+              firstInPhrase: i === 0,
+              beat: beat,
+              dur: held ? 2 : 1,
+              midi: G_OPEN_MIDI + fret,
+              freq: G_OPEN_FREQ * Math.pow(2, fret / 12),
+              state: "pending", // pending | wrong | hit | missed
+              synthDone: false
+            });
+            beat += held ? 2 : 1;
+          });
+        });
+      })();
+      var TOTAL_BEATS = NOTES[NOTES.length - 1].beat + NOTES[NOTES.length - 1].dur; // 15
+      var WIN = 0.45; // playhead window, in beats either side of a note
+
+      /* ---------- Note helpers ---------- */
+      var NOTE_NAMES = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
+      function midiFloatFromFreq(f) { return 69 + 12 * Math.log2(f / 440); }
+      function nameFromMidiFloat(mf) {
+        var m = Math.round(mf);
+        return { name: NOTE_NAMES[((m % 12) + 12) % 12], octave: Math.floor(m / 12) - 1, midi: m };
+      }
+      function nearestPosition(mf) {
+        var m = Math.round(mf), best = null;
+        STRINGS.forEach(function (s) {
+          var fret = m - s.midi;
+          if (fret >= 0 && fret <= 24 && (!best || fret < best.fret)) best = { stringName: s.name, fret: fret };
+        });
+        return best;
+      }
+
+      /* ---------- DOM ---------- */
+      function $(id) { return document.getElementById(id); }
+      var staffCanvas = $("staffCanvas"), fretCanvas = $("fretCanvas");
+      var playBtn = $("playBtn"), playLabel = $("playLabel"), playIcon = $("playIcon");
+      var tempoRange = $("tempoRange"), tempoVal = $("tempoVal");
+      var hearToggle = $("hearToggle");
+
+      /* ---------- Transport state ---------- */
+      var playing = false;
+      var currentBeat = -2; // 2 beats of lead-in before the first note
+      var bpm = 72;
+      var ended = false;
+      var hits = 0, streak = 0, bestStreak = 0;
+      var lastTs = null;
+
+      var dotsEl = $("dots");
+      NOTES.forEach(function () { dotsEl.appendChild(document.createElement("span")); });
+
+      function currentNote() {
+        for (var i = 0; i < NOTES.length; i++) {
+          var n = NOTES[i];
+          if (n.state !== "hit" && currentBeat >= n.beat - WIN && currentBeat <= n.beat + WIN) return n;
+        }
+        return null;
+      }
+      function nextNote() {
+        for (var i = 0; i < NOTES.length; i++) {
+          if (NOTES[i].state !== "hit" && NOTES[i].state !== "missed") return NOTES[i];
+        }
+        return null;
+      }
+
+      function updateScore() {
+        $("scoreHits").textContent = hits + " / " + NOTES.length;
+        $("scoreStreak").textContent = streak;
+        $("scoreBest").textContent = bestStreak;
+        for (var i = 0; i < NOTES.length; i++) {
+          dotsEl.children[i].className = NOTES[i].state === "pending" ? "" : NOTES[i].state;
+        }
+      }
+      function updateTargetLine() {
+        var el = $("targetLine");
+        var n = currentNote() || nextNote();
+        if (!n) { el.innerHTML = "Target: riff finished — hit Play it again to run it back."; return; }
+        var nm = nameFromMidiFloat(n.midi);
+        var when = currentNote() === n ? "now" : "up next";
+        el.innerHTML = "Target " + when + ": <strong>" + nm.name + nm.octave +
+          "</strong> — G string, fret " + n.fret + " (" + n.freq.toFixed(1) + " Hz)";
+      }
+
+      function resetRiff() {
+        NOTES.forEach(function (n) { n.state = "pending"; n.synthDone = false; });
+        hits = 0; streak = 0; bestStreak = 0; ended = false;
+        currentBeat = -2;
+        $("resultPanel").classList.remove("show");
+        updateScore(); updateTargetLine();
+      }
+      function setPlaying(on) {
+        if (on && ended) resetRiff();
+        playing = on;
+        syncWakeLock();
+        playLabel.textContent = on ? "Pause" : "Play";
+        playIcon.innerHTML = on
+          ? '<path d="M5 4h5v16H5zM14 4h5v16h-5z"/>'
+          : '<path d="M6 4l14 8-14 8z"/>';
+        if (on) ensureCtx();
+      }
+      function finishRiff() {
+        playing = false; ended = true;
+        syncWakeLock();
+        playLabel.textContent = "Play";
+        playIcon.innerHTML = '<path d="M6 4l14 8-14 8z"/>';
+        $("resultText").textContent = "Riff complete — " + hits + " of " + NOTES.length +
+          " notes hit, best streak " + bestStreak + ".";
+        $("resultPanel").classList.add("show");
+        updateTargetLine();
+      }
+
+      playBtn.addEventListener("click", function () { setPlaying(!playing); });
+      $("restartBtn").addEventListener("click", function () { resetRiff(); setPlaying(true); });
+      $("againBtn").addEventListener("click", function () { resetRiff(); setPlaying(true); });
+      tempoRange.addEventListener("input", function () {
+        bpm = parseInt(tempoRange.value, 10);
+        tempoVal.textContent = bpm + " BPM";
+      });
+
+      /* ---------- Canvas: scrolling staff ---------- */
+      var palette = {};
+      function readPalette() {
+        var cs = getComputedStyle(document.body);
+        function v(name) { return cs.getPropertyValue(name).trim(); }
+        palette = {
+          ink: v("--ink"), muted: v("--muted"), line: v("--line"),
+          accent: v("--accent"), card: v("--card"), card2: v("--card-2"),
+          green: v("--green"), amber: v("--amber"), red: v("--red")
+        };
+      }
+      readPalette();
+      if (window.matchMedia) {
+        var mq = window.matchMedia("(prefers-color-scheme: dark)");
+        if (mq.addEventListener) mq.addEventListener("change", function () { readPalette(); drawFretboard(); });
+      }
+      function fitCanvas(cv) {
+        var dpr = window.devicePixelRatio || 1;
+        var w = cv.clientWidth, h = cv.clientHeight;
+        if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+          cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+        }
+        var ctx = cv.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        return { ctx: ctx, w: w, h: h };
+      }
+
+      var GUTTER = 30, PLAYHEAD_DX = 62, PX_PER_BEAT = 104;
+      var STAFF_TOP = 40, STRING_GAP = 24;
+
+      // In a wide lane (tablet landscape) spread the strings further apart,
+      // grow the fret numbers, and stretch the lookahead so more notes are
+      // visible approaching the playhead. Phone geometry is unchanged.
+      function staffGeom(W, H) {
+        if (W < 680) {
+          return { top: STAFF_TOP, gap: STRING_GAP, pxb: PX_PER_BEAT, phx: GUTTER + PLAYHEAD_DX,
+                   noteR: 13.5, noteFont: 14, labelFont: 13, phraseFont: 10.5, phraseDy: 30, holdFont: 10, holdDy: 26 };
+        }
+        var gap = Math.max(32, Math.min(48, (H - 120) / 5));
+        return { top: Math.round((H - 5 * gap) / 2) + 8, gap: gap, pxb: 96, phx: GUTTER + 88,
+                 noteR: 19, noteFont: 20, labelFont: 15, phraseFont: 12, phraseDy: 40, holdFont: 12, holdDy: 37 };
+      }
+
+      function drawStaff() {
+        var f = fitCanvas(staffCanvas), ctx = f.ctx, W = f.w, H = f.h;
+        var g = staffGeom(W, H);
+        var playheadX = g.phx;
+        ctx.clearRect(0, 0, W, H);
+
+        // Beat grid
+        ctx.lineWidth = 1;
+        var firstBeat = Math.floor(currentBeat - (playheadX - GUTTER) / g.pxb) - 1;
+        var lastBeat = Math.ceil(currentBeat + (W - playheadX) / g.pxb) + 1;
+        for (var b = firstBeat; b <= lastBeat; b++) {
+          var gx = playheadX + (b - currentBeat) * g.pxb;
+          if (gx < GUTTER - 4 || gx > W) continue;
+          ctx.strokeStyle = palette.line;
+          ctx.globalAlpha = b % 4 === 0 ? 0.9 : 0.45;
+          ctx.beginPath(); ctx.moveTo(gx, g.top - 18); ctx.lineTo(gx, g.top + 5 * g.gap + 18); ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+
+        // Strings + labels
+        ctx.font = "700 " + g.labelFont + "px -apple-system, 'Segoe UI', Roboto, sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        for (var s = 0; s < 6; s++) {
+          var y = g.top + s * g.gap;
+          ctx.strokeStyle = s === G_INDEX ? palette.accent : palette.line;
+          ctx.lineWidth = s === G_INDEX ? 2 : 1.2;
+          ctx.beginPath(); ctx.moveTo(GUTTER - 6, y); ctx.lineTo(W, y); ctx.stroke();
+          ctx.fillStyle = s === G_INDEX ? palette.accent : palette.muted;
+          ctx.fillText(STRINGS[s].label, 13, y + 1);
+        }
+
+        // Playhead
+        ctx.strokeStyle = palette.accent; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(playheadX, g.top - 22); ctx.lineTo(playheadX, g.top + 5 * g.gap + 22); ctx.stroke();
+        ctx.fillStyle = palette.accent;
+        ctx.beginPath();
+        ctx.moveTo(playheadX - 7, g.top - 30); ctx.lineTo(playheadX + 7, g.top - 30); ctx.lineTo(playheadX, g.top - 20);
+        ctx.closePath(); ctx.fill();
+
+        // Notes on the G line
+        var gy = g.top + G_INDEX * g.gap;
+        var noteFont = "800 " + g.noteFont + "px -apple-system, 'Segoe UI', Roboto, sans-serif";
+        ctx.font = noteFont;
+        NOTES.forEach(function (n) {
+          var x = playheadX + (n.beat - currentBeat) * g.pxb;
+          if (x < GUTTER - 26 || x > W + 26) return;
+          var dist = Math.abs(n.beat - currentBeat);
+          var inWindow = dist <= WIN;
+          if (n.firstInPhrase) {
+            ctx.font = "600 " + g.phraseFont + "px -apple-system, 'Segoe UI', Roboto, sans-serif";
+            ctx.fillStyle = palette.muted;
+            ctx.fillText("PHRASE " + (n.phrase + 1), x, g.top - g.phraseDy);
+            ctx.font = noteFont;
+          }
+          var fill, txt, ring = null;
+          if (n.state === "hit") { fill = palette.green; txt = "#ffffff"; }
+          else if (n.state === "missed") { fill = palette.red; txt = "#ffffff"; }
+          else if (n.state === "wrong") { fill = palette.amber; txt = "#ffffff"; }
+          else if (inWindow) { fill = palette.accent; txt = "#ffffff"; }
+          else { fill = palette.card; txt = palette.ink; if (dist < 2) ring = palette.accent; }
+          ctx.beginPath(); ctx.arc(x, gy, g.noteR, 0, Math.PI * 2);
+          ctx.fillStyle = fill; ctx.fill();
+          ctx.lineWidth = ring ? 2.5 : 1.4;
+          ctx.strokeStyle = ring || palette.line; ctx.stroke();
+          ctx.fillStyle = txt;
+          ctx.fillText(String(n.fret), x, gy + 1);
+          if (n.dur === 2 && n.state !== "hit" && n.state !== "missed") {
+            ctx.font = "600 " + g.holdFont + "px -apple-system, 'Segoe UI', Roboto, sans-serif";
+            ctx.fillStyle = palette.muted;
+            ctx.fillText("hold", x, gy + g.holdDy);
+            ctx.font = noteFont;
+          }
+        });
+      }
+
+      /* ---------- Animation loop ---------- */
+      function frame(ts) {
+        if (lastTs === null) lastTs = ts;
+        var dt = Math.min((ts - lastTs) / 1000, 0.1);
+        lastTs = ts;
+        if (playing) {
+          currentBeat += dt * (bpm / 60);
+          // Notes whose window has fully passed without a hit are missed.
+          NOTES.forEach(function (n) {
+            if ((n.state === "pending" || n.state === "wrong") && currentBeat > n.beat + WIN) {
+              n.state = "missed"; streak = 0; updateScore();
+            }
+            // "Hear it" synth
+            if (hearToggle.checked && !n.synthDone && currentBeat >= n.beat) {
+              n.synthDone = true; playSynth(n.freq);
+            }
+          });
+          updateTargetLine();
+          if (currentBeat > TOTAL_BEATS + 0.8) finishRiff();
+        }
+        drawStaff();
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+
+      /* ---------- Audio: shared context + synth ---------- */
+      var audioCtx = null;
+      function ensureCtx() {
+        if (!audioCtx) {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+        return audioCtx;
+      }
+      function playSynth(freq) {
+        var ctx = ensureCtx(); if (!ctx) return;
+        var t = ctx.currentTime;
+        var osc = ctx.createOscillator(); osc.type = "triangle"; osc.frequency.value = freq;
+        var gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.16, t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(t); osc.stop(t + 0.6);
+      }
+
+      /* ---------- Screen wake lock: keep the tablet awake mid-riff ---------- */
+      var wakeLock = null;
+      function requestWakeLock() {
+        if (!("wakeLock" in navigator) || wakeLock) return;
+        navigator.wakeLock.request("screen").then(function (wl) {
+          wakeLock = wl;
+          wl.addEventListener("release", function () { if (wakeLock === wl) wakeLock = null; });
+        }).catch(function () { /* unsupported or blocked — carry on silently */ });
+      }
+      function releaseWakeLock() {
+        if (!wakeLock) return;
+        var wl = wakeLock; wakeLock = null;
+        wl.release().catch(function () {});
+      }
+      function syncWakeLock() {
+        if (playing || micOn) requestWakeLock(); else releaseWakeLock();
+      }
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") syncWakeLock();
+      });
+
+      /* ---------- Pitch detection: autocorrelation (YIN-style) ---------- */
+      function autoCorrelate(buf, sampleRate) {
+        var SIZE = buf.length, rms = 0, i, j;
+        for (i = 0; i < SIZE; i++) rms += buf[i] * buf[i];
+        rms = Math.sqrt(rms / SIZE);
+        autoCorrelate.lastRMS = rms;
+        if (rms < 0.012) return -1; // too quiet — ignore
+        var minLag = Math.floor(sampleRate / 1100);
+        var maxLag = Math.min(Math.ceil(sampleRate / 55), SIZE - 2);
+        var c = new Float32Array(maxLag + 2);
+        for (var lag = minLag; lag <= maxLag; lag++) {
+          var sum = 0;
+          for (j = 0; j + lag < SIZE; j++) sum += buf[j] * buf[j + lag];
+          c[lag] = sum;
+        }
+        var d = minLag;
+        while (d < maxLag && c[d] > c[d + 1]) d++; // descend to the first trough
+        var maxVal = -1, maxPos = -1;
+        for (i = d; i <= maxLag; i++) { if (c[i] > maxVal) { maxVal = c[i]; maxPos = i; } }
+        if (maxPos < 0) return -1;
+        var energy = 0;
+        for (j = 0; j + maxPos < SIZE; j++) energy += buf[j] * buf[j];
+        var clarity = energy > 0 ? maxVal / energy : 0;
+        if (clarity < 0.5) return -1; // not a clear single pitch
+        // Parabolic interpolation for sub-sample accuracy
+        var x1 = c[maxPos - 1] || 0, x2 = c[maxPos], x3 = c[maxPos + 1] || 0;
+        var a = (x1 + x3 - 2 * x2) / 2, b = (x3 - x1) / 2;
+        var shift = a ? -b / (2 * a) : 0;
+        return sampleRate / (maxPos + shift);
+      }
+      autoCorrelate.lastRMS = 0;
+
+      /* ---------- Mic state ---------- */
+      var micOn = false, micStream = null, analyser = null, detectTimer = null;
+      var buf = new Float32Array(2048);
+      var candMidi = null, candSince = 0, stableMidi = null, lastDetectAt = 0;
+      var shownMidi = null; // currently displayed note (rounded), for fretboard redraws
+
+      var micBtn = $("micBtn"), micBtnText = $("micBtnText");
+      var ERROR_TEXT = "The microphone couldn't be accessed in this view, so note detection is off. " +
+        "Everything else still works — the tab scrolls, the tempo slider and “Hear it” playback are all fine, " +
+        "you just won't get the green-light scoring. (If you're in an in-app preview, opening this page in your " +
+        "phone's browser usually lets the mic through.)";
+
+      function showMicError() { $("micError").textContent = ERROR_TEXT; $("micError").classList.add("show"); }
+      function hideMicError() { $("micError").classList.remove("show"); }
+
+      function setMicUI(on) {
+        micBtnText.textContent = on ? "Stop listening" : "Start listening";
+        micBtn.classList.toggle("secondary", on);
+        $("micDot").classList.toggle("on", on);
+        $("micStatus").textContent = on
+          ? "Listening — play a single note."
+          : "Mic is off — tap Start listening, then play a note.";
+      }
+
+      function startMic() {
+        hideMicError();
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { showMicError(); return; }
+        var constraints = { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } };
+        navigator.mediaDevices.getUserMedia(constraints).catch(function () {
+          return navigator.mediaDevices.getUserMedia({ audio: true });
+        }).then(function (stream) {
+          var ctx = ensureCtx();
+          if (!ctx) throw new Error("no audio context");
+          micStream = stream;
+          var src = ctx.createMediaStreamSource(stream);
+          analyser = ctx.createAnalyser();
+          analyser.fftSize = 2048;
+          src.connect(analyser); // analyser only — never routed to speakers
+          micOn = true;
+          syncWakeLock();
+          setMicUI(true);
+          detectTimer = setInterval(detectTick, 40);
+        }).catch(function () {
+          showMicError();
+          setMicUI(false);
+        });
+      }
+      function stopMic() {
+        micOn = false;
+        syncWakeLock();
+        if (detectTimer) { clearInterval(detectTimer); detectTimer = null; }
+        if (micStream) { micStream.getTracks().forEach(function (t) { t.stop(); }); micStream = null; }
+        analyser = null;
+        candMidi = null; stableMidi = null;
+        setMicUI(false);
+        clearReadout();
+      }
+      micBtn.addEventListener("click", function () { micOn ? stopMic() : startMic(); });
+
+      /* ---------- Readout + judging ---------- */
+      function clearReadout() {
+        $("readNote").innerHTML = "—";
+        $("readFreq").textContent = "No note detected";
+        $("readPos").textContent = "Play a single note and it will show up here.";
+        $("centsText").textContent = "";
+        $("centsDot").style.left = "50%";
+        $("centsDot").style.background = "var(--muted)";
+        $("levelFill").style.width = "0%";
+        $("freePos").textContent = "Start the mic and play any single note — its name appears up top and its position shows here.";
+        if (shownMidi !== null) { shownMidi = null; drawFretboard(); }
+      }
+      function showReadout(freq) {
+        var mf = midiFloatFromFreq(freq);
+        var nm = nameFromMidiFloat(mf);
+        var cents = Math.round((mf - nm.midi) * 100);
+        $("readNote").innerHTML = nm.name + "<small>" + nm.octave + "</small>";
+        $("readFreq").textContent = freq.toFixed(1) + " Hz";
+        var pos = nearestPosition(mf);
+        $("readPos").textContent = pos
+          ? "Nearest spot: " + pos.stringName + " string, fret " + pos.fret
+          : "Outside the usual range of a standard-tuned guitar.";
+        var clamped = Math.max(-50, Math.min(50, cents));
+        var dot = $("centsDot");
+        dot.style.left = (50 + clamped) + "%";
+        dot.style.background = Math.abs(cents) <= 12 ? "var(--green)" : (Math.abs(cents) <= 30 ? "var(--amber)" : "var(--red)");
+        $("centsText").textContent = cents === 0 ? "Dead on."
+          : (cents > 0 ? "+" + cents + "¢ — a bit sharp" : cents + "¢ — a bit flat");
+        $("freePos").innerHTML = pos
+          ? "That was <b>" + nm.name + nm.octave + "</b> — nearest spot: <b>" + pos.stringName + " string, fret " + pos.fret + "</b>."
+          : "That was <b>" + nm.name + nm.octave + "</b> — outside the usual guitar range.";
+        if (shownMidi !== nm.midi) { shownMidi = nm.midi; drawFretboard(); }
+      }
+
+      function judge() {
+        if (!playing || !micOn || stableMidi === null) return;
+        var n = currentNote();
+        if (!n || n.state === "hit") return;
+        var diffCents = (stableMidi - n.midi) * 100;
+        if (Math.abs(diffCents) <= 50) {
+          n.state = "hit"; hits++; streak++;
+          if (streak > bestStreak) bestStreak = streak;
+          updateScore();
+        } else if (Math.abs(diffCents) > 100 && n.state === "pending") {
+          n.state = "wrong"; updateScore();
+        }
+      }
+
+      function detectTick() {
+        if (!analyser || !audioCtx) return;
+        analyser.getFloatTimeDomainData(buf);
+        var freq = autoCorrelate(buf, audioCtx.sampleRate);
+        var now = performance.now();
+        $("levelFill").style.width = Math.min(100, autoCorrelate.lastRMS * 320) + "%";
+        if (freq > 0) {
+          showReadout(freq);
+          var mf = midiFloatFromFreq(freq);
+          lastDetectAt = now;
+          if (candMidi === null || Math.abs(mf - candMidi) > 0.4) {
+            candMidi = mf; candSince = now; stableMidi = null;
+          } else if (now - candSince >= 75) {
+            stableMidi = mf; candMidi = mf;
+          }
+        } else if (now - lastDetectAt > 160) {
+          candMidi = null; stableMidi = null;
+        }
+        judge();
+      }
+
+      /* ---------- Free play: fretboard ---------- */
+      function drawFretboard() {
+        var f = fitCanvas(fretCanvas), ctx = f.ctx, W = f.w, H = f.h;
+        ctx.clearRect(0, 0, W, H);
+        var nutX = 36, right = W - 10, frets = 12;
+        var top = 22, gap = (H - 52) / 5;
+        var fretX = function (n) { return nutX + (right - nutX) * (n / frets); };
+        // Fret wires + numbers
+        ctx.font = "600 10px -apple-system, 'Segoe UI', Roboto, sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        for (var n = 0; n <= frets; n++) {
+          var x = fretX(n);
+          ctx.strokeStyle = palette.line; ctx.lineWidth = n === 0 ? 3.5 : 1;
+          ctx.beginPath(); ctx.moveTo(x, top - 4); ctx.lineTo(x, top + 5 * gap + 4); ctx.stroke();
+          if ([0, 3, 5, 7, 9, 12].indexOf(n) >= 0) {
+            ctx.fillStyle = palette.muted;
+            ctx.fillText(String(n), n === 0 ? nutX - 14 : (fretX(n - 1) + x) / 2, top + 5 * gap + 16);
+          }
+        }
+        // Strings + labels
+        ctx.font = "700 12px -apple-system, 'Segoe UI', Roboto, sans-serif";
+        for (var s = 0; s < 6; s++) {
+          var y = top + s * gap;
+          ctx.strokeStyle = s === G_INDEX ? palette.accent : palette.line;
+          ctx.lineWidth = s === G_INDEX ? 2 : 1.2;
+          ctx.beginPath(); ctx.moveTo(nutX, y); ctx.lineTo(right, y); ctx.stroke();
+          ctx.fillStyle = s === G_INDEX ? palette.accent : palette.muted;
+          ctx.fillText(STRINGS[s].label, 14, y + 1);
+        }
+        // Detected note marker (lowest-fret position)
+        if (shownMidi !== null) {
+          var pos = null;
+          STRINGS.forEach(function (s, idx) {
+            var fr = shownMidi - s.midi;
+            if (fr >= 0 && fr <= 12 && (!pos || fr < pos.fret)) pos = { idx: idx, fret: fr };
+          });
+          if (pos) {
+            var cx = pos.fret === 0 ? nutX - 14 : (fretX(pos.fret - 1) + fretX(pos.fret)) / 2;
+            var cy = top + pos.idx * gap;
+            ctx.beginPath(); ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+            ctx.fillStyle = palette.green; ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "800 11px -apple-system, 'Segoe UI', Roboto, sans-serif";
+            ctx.fillText(String(pos.fret), cx, cy + 1);
+          }
+        }
+      }
+
+      /* ---------- Modes ---------- */
+      function setMode(free) {
+        $("modePlay").classList.toggle("active", !free);
+        $("modeFree").classList.toggle("active", free);
+        $("playSection").hidden = free;
+        $("freeSection").hidden = !free;
+        if (free) drawFretboard(); else drawStaff();
+      }
+      $("modePlay").addEventListener("click", function () { setMode(false); });
+      $("modeFree").addEventListener("click", function () { setMode(true); });
+
+      window.addEventListener("resize", function () { drawStaff(); drawFretboard(); });
+
+      /* ---------- Init ---------- */
+      updateScore();
+      updateTargetLine();
+      drawStaff();
+      drawFretboard();
+    </script>
+  </body>
+</html>
