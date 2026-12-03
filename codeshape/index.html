@@ -163,11 +163,12 @@
   <div><span class="neg">Negations</span> &mdash; not, never, no, none: words that flip meaning</div>
   <div><span class="quote">Quotes</span> &mdash; words inside quotation marks</div>
   <div><span class="comment">Comments</span> &mdash; text in (parentheses) and [brackets]</div>
-  <div><span class="imp">Important</span> &mdash; top-scoring words from the hybrid scorer (TF-IDF + TextRank + position + word shape). Repeated key phrases get a dotted underline.</div>
+  <div><span class="imp">Important</span> &mdash; top-scoring words from the hybrid scorer (TF-IDF + TextRank + position + part of speech from a local POS parser). Key phrases (repeated phrases and noun phrases) get a dotted underline.</div>
   <div class="row"><span></span><button id="legendClose">Done</button></div>
 </dialog>
 
 <script src="pdf.min.js"></script>
+<script src="compromise.min.js"></script>
 <script>
 "use strict";
 /* ---------- reshaping (Gustav's codeshape logic, ported to JS) ---------- */
@@ -179,9 +180,16 @@ var NEGATIONS = {not:1,never:1,no:1,none:1,neither:1,cannot:1,"can't":1,"won't":
 var SUBORDINATORS = {because:1,although:1,though:1,while:1,whereas:1,since:1,unless:1,
   until:1,if:1,when:1,whenever:1,where:1,which:1,who:1,whom:1,whose:1};
 
+function hasNlp(){ return typeof nlp !== "undefined"; }
 function splitSentences(text){
   text = text.replace(/\s+/g," ").trim();
   if(!text) return [];
+  if(hasNlp()){
+    try{
+      var arr = nlp(text).sentences().out("array").map(function(s){return s.trim();}).filter(Boolean);
+      if(arr.length) return arr;
+    }catch(e){}
+  }
   return text.split(/(?<=[.!?])\s+(?=[A-Z0-9"“'(])/).map(function(s){return s.trim();}).filter(Boolean);
 }
 function splitPlain(text){
@@ -198,7 +206,38 @@ function splitPlain(text){
   });
   return out;
 }
+var RELATIVE_STARTERS = {which:1,who:1,whom:1,whose:1,where:1};
+function splitClausesPOS(sentence){
+  if(!hasNlp()) return null;
+  var clauses;
+  try{ clauses = nlp(sentence).clauses().out("array"); }catch(e){ return null; }
+  if(!clauses || !clauses.length) return null;
+  /* validate: the clauses must cover (almost) the whole sentence */
+  var norm = function(s){ return s.toLowerCase().replace(/[^a-z0-9]+/g,""); };
+  var joined = norm(clauses.join(" ")), whole = norm(sentence);
+  if(!whole || joined.length < whole.length * 0.85) return null;
+  var segments = [], prevRelative = false;
+  clauses.forEach(function(clause, idx){
+    clause = clause.trim();
+    if(!clause) return;
+    var first = (clause.match(/[A-Za-z']+/) || [""])[0].toLowerCase();
+    var indent;
+    if(idx === 0){ indent = 0; }
+    else if(prevRelative && !SUBORDINATORS[first] && !KEYWORDS[first]){ indent = 0; }
+    else { indent = 1; }
+    prevRelative = !!RELATIVE_STARTERS[first];
+    /* parentheticals inside a clause step in one more level */
+    clause.split(/(\([^)]*\)|\[[^\]]*\])/).forEach(function(tok){
+      if(!tok || !tok.trim()) return;
+      if(tok.charAt(0) === "(" || tok.charAt(0) === "["){ segments.push([tok.trim(), indent + 1, "comment"]); }
+      else { segments.push([tok.trim(), indent, "pos"]); }
+    });
+  });
+  return segments.length ? segments : null;
+}
 function splitClauses(sentence){
+  var pos = splitClausesPOS(sentence);
+  if(pos) return pos;
   var tokens = sentence.split(/(\([^)]*\)|\[[^\]]*\])/), segments = [];
   tokens.forEach(function(tok){
     if(!tok) return;
@@ -251,8 +290,48 @@ function reshape(text){
 var STOPWORDS = {};
 ("a,an,the,and,or,but,of,at,by,for,with,about,into,through,during,before,after,above,below,to,from,up,down,in,out,on,off,over,under,again,further,once,here,there,all,any,both,each,few,more,most,other,some,such,only,own,same,so,than,too,very,can,will,just,should,now,i,you,he,she,it,we,they,am,is,are,was,were,be,been,being,have,has,had,having,do,does,did,doing,would,could,shall,may,might,must,this,that,these,those,my,your,his,her,its,our,their,me,him,us,them,what,which,who,whom,when,where,why,how,as,if,then,also,one,two,get,gets,got,make,makes,made,like,well,much,many,even,still,back,way,ways,thing,things,lot,bit,per,via,etc,using,used,use,across,within,without,upon,along,toward,towards,among,within,onto,per,vs,ie,eg,really,actually,probably,maybe,almost,always,never,often,sometimes,first,second,one,two,new,good,great,little,long,high,low,able,available,including,include,includes,based,known,called,seen,found,shown,around,between,throughout,despite,however,therefore,thus,hence,meanwhile,otherwise,instead,rather,quite,already,yet,either,neither,whether,though,although,since,because,unless,until,whenever,whereas,while,last,next,much,far,away,around, together")
 .split(",").forEach(function(w){ STOPWORDS[w.trim()] = 1; });
-var SCORES = {}, BIGRAMS = {}, IMP_THRESHOLD = 2, FADE_THRESHOLD = 0;
+var SCORES = {}, BIGRAMS = {}, PHRASES = {}, POSMAP = {}, IMP_THRESHOLD = 2, FADE_THRESHOLD = 0;
 var impOn = true, fadeOn = false;
+
+var POS_PRIORITY = [["Person",1],["Organization",1],["Place",1],["ProperNoun",0.95],["Noun",0.85],["Verb",0.65],["Adjective",0.4],["Adverb",0.25]];
+function buildPosMap(text){
+  POSMAP = {};
+  if(!hasNlp()) return;
+  try{
+    nlp(text).json().forEach(function(sent){
+      (sent.terms || []).forEach(function(t){
+        var w = (t.normal || t.text || "").toLowerCase().replace(/[^a-z0-9']/g,"");
+        if(!w) return;
+        var tags = t.tags || [], score = 0;
+        POS_PRIORITY.forEach(function(pair){ if(tags.indexOf(pair[0]) >= 0) score = Math.max(score, pair[1]); });
+        if(score > (POSMAP[w] || 0)) POSMAP[w] = score;
+      });
+    });
+  }catch(e){}
+}
+function buildPhrases(text){
+  PHRASES = {};
+  Object.keys(BIGRAMS).forEach(function(bg){ PHRASES[bg] = 1; });
+  if(!hasNlp()) return;
+  try{
+    var rawWords = (text.toLowerCase().match(/[a-z][a-z0-9]*(?:'[a-z]+)?/g) || []);
+    var firstSent = splitSentences(text)[0] || "";
+    nlp(text).nouns().out("array").forEach(function(phrase){
+      var ws = phrase.toLowerCase().replace(/[,.;:!?()\[\]"]/g," ").split(/\s+/)
+        .map(function(w){ return w.trim(); }).filter(Boolean);
+      while(ws.length && (ws[0] === "the" || ws[0] === "a" || ws[0] === "an")) ws.shift();
+      while(ws.length && (ws[ws.length-1] === "the" || ws[ws.length-1] === "a" || ws[ws.length-1] === "an")) ws.pop();
+      if(ws.length < 2 || ws.length > 4) return;
+      var key = ws.join(" "), count = 0;
+      for(var i = 0; i + ws.length <= rawWords.length; i++){
+        var ok = true;
+        for(var j = 0; j < ws.length; j++){ if(rawWords[i+j] !== ws[j]){ ok = false; break; } }
+        if(ok) count += 1;
+      }
+      if(count >= 2 || firstSent.toLowerCase().indexOf(key) >= 0){ PHRASES[key] = 1; }
+    });
+  }catch(e){}
+}
 
 function contentWords(text){
   return (text.toLowerCase().match(/[a-z][a-z0-9]*(?:'[a-z]+)?/g) || [])
@@ -260,6 +339,7 @@ function contentWords(text){
 }
 function computeScores(text){
   SCORES = {}; BIGRAMS = {};
+  buildPosMap(text);
   var sentences = splitSentences(text.replace(/\n+/g, " "));
   var paras = text.split(/\n\s*\n/);
   var tf = {}, sentDf = {}, total = 0;
@@ -290,6 +370,7 @@ function computeScores(text){
     }
   });
   Object.keys(BIGRAMS).forEach(function(bg){ if(BIGRAMS[bg] < 2) delete BIGRAMS[bg]; });
+  buildPhrases(text);
   var rank = {}, d = 0.85;
   words.forEach(function(w){ rank[w] = 1; });
   for(var iter = 0; iter < 30; iter++){
@@ -319,10 +400,15 @@ function computeScores(text){
   }
   var nTfidf = norm(tfidf), nRank = norm(rank);
   words.forEach(function(w){
-    var shape = 0;
-    if(/(tion|sion|ness|ity|ment|ance|ence|ship|logy|ics)$/.test(w)) shape += 0.7;
-    if(w.length >= 7) shape += 0.3;
-    SCORES[w] = 0.35 * nTfidf[w] + 0.35 * nRank[w] + 0.15 * (posBonus[w]||0) + 0.15 * Math.min(shape, 1);
+    var shape;
+    if(POSMAP[w] !== undefined){ shape = POSMAP[w]; }
+    else {
+      shape = 0;
+      if(/(tion|sion|ness|ity|ment|ance|ence|ship|logy|ics)$/.test(w)) shape += 0.7;
+      if(w.length >= 7) shape += 0.3;
+      shape = Math.min(shape, 1);
+    }
+    SCORES[w] = 0.35 * nTfidf[w] + 0.35 * nRank[w] + 0.15 * (posBonus[w]||0) + 0.15 * shape;
   });
   var sorted = words.map(function(w){ return SCORES[w]; }).sort(function(a,b){ return a - b; });
   IMP_THRESHOLD = sorted[Math.floor(sorted.length * 0.82)] || 2;
@@ -335,12 +421,18 @@ function highlight(seg){
   var tokenRe = /"[^"]*"|“[^”]*”|\d[\d,]*(?:\.\d+)?%?|[A-Za-z][A-Za-z0-9]*(?:'[A-Za-z]+)?|./gs;
   var toks = [], m;
   while((m = tokenRe.exec(seg)) !== null){ toks.push(m[0]); }
-  /* mark tokens that belong to a repeated key phrase (segment-local pairs) */
+  /* mark tokens that belong to a key phrase (repeated bigrams + POS noun phrases) */
   var phraseIdx = {};
   var wordToks = toks.map(function(t, i){ return /^[A-Za-z]/.test(t) ? i : -1; }).filter(function(i){ return i >= 0; });
-  for(var k = 0; k + 1 < wordToks.length; k++){
-    var a = toks[wordToks[k]].toLowerCase(), b = toks[wordToks[k+1]].toLowerCase();
-    if(BIGRAMS[a + " " + b]){ phraseIdx[wordToks[k]] = 1; phraseIdx[wordToks[k+1]] = 1; }
+  for(var s = 0; s < wordToks.length; s++){
+    for(var len = Math.min(4, wordToks.length - s); len >= 2; len--){
+      var seq = [];
+      for(var j = 0; j < len; j++) seq.push(toks[wordToks[s+j]].toLowerCase());
+      if(PHRASES[seq.join(" ")]){
+        for(var m2 = 0; m2 < len; m2++) phraseIdx[wordToks[s+m2]] = 1;
+        break;
+      }
+    }
   }
   var out = "", wordIndex = -1;
   toks.forEach(function(w, ti){
