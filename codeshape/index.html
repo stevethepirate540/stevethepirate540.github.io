@@ -624,7 +624,7 @@ function parseWikiSections(extract, title){
     return s.level === 0 || s.text || s.level === 1;
   });
 }
-function loadWikiArticle(title, push){
+function loadWikiArticle(title, push, isFallback){
   var meta = document.getElementById("wikiMeta");
   meta.innerHTML = '<div class="wtitle">' + esc(title) + "</div>Loading...";
   wikiApi({action:"query", prop:"extracts|pageimages|info", inprop:"url",
@@ -633,7 +633,24 @@ function loadWikiArticle(title, push){
     var pages = data && data.query && data.query.pages;
     var page = pages && Object.values(pages)[0];
     if(!page || page.missing !== undefined || !page.extract){
-      meta.innerHTML = '<div class="wtitle">' + esc(title) + "</div>Article not found.";
+      if(!isFallback){
+        /* not an exact title: fall back to Wikipedia search's best match */
+        return wikiApi({action:"query", list:"search", srsearch:title, srlimit:1})
+          .then(function(sd){
+            var hits = sd && sd.query && sd.query.search;
+            if(hits && hits.length && hits[0].title.toLowerCase() !== title.toLowerCase()){
+              loadWikiArticle(hits[0].title, push, true);
+            } else if(hits && hits.length){
+              meta.innerHTML = '<div class="wtitle">' + esc(title) + "</div>Article found but its text could not be loaded.";
+            } else {
+              meta.innerHTML = '<div class="wtitle">' + esc(title) + "</div>No Wikipedia article matches that.";
+            }
+          })
+          .catch(function(err){
+            meta.innerHTML = '<div class="wtitle">' + esc(title) + "</div>Search failed: " + esc(String(err && err.message || err));
+          });
+      }
+      meta.innerHTML = '<div class="wtitle">' + esc(title) + "</div>Article found but its text could not be loaded.";
       return;
     }
     wikiTitle = page.title; wikiUrl = page.fullurl || "";
@@ -668,8 +685,9 @@ function loadWikiArticle(title, push){
     });
     renderWiki();
   })
-  .catch(function(){
-    meta.innerHTML = '<div class="wtitle">' + esc(title) + "</div>Could not load (offline?).";
+  .catch(function(err){
+    meta.innerHTML = '<div class="wtitle">' + esc(title) + "</div>Could not load: " +
+      esc(String(err && err.message || err)) + " (network or blocker?)";
   });
 }
 function wikiLineDiv(line, n){
@@ -750,6 +768,7 @@ wikiSearchEl.addEventListener("input", function(){
   wikiSearchTimer = setTimeout(function(){
     wikiApi({action:"opensearch", search:q, limit:8, namespace:0})
     .then(function(data){
+      if(wikiSearchEl.value.trim() !== q) return; /* stale response for an older query */
       wikiSuggestEl.innerHTML = "";
       (data[1] || []).forEach(function(t, i){
         var b = document.createElement("button");
@@ -768,12 +787,16 @@ wikiSearchEl.addEventListener("keydown", function(e){
   if(e.key === "Enter" && wikiSearchEl.value.trim()){ loadWikiArticle(wikiSearchEl.value.trim()); }
 });
 document.getElementById("wikiRandom").addEventListener("click", function(){
+  var meta = document.getElementById("wikiMeta");
+  meta.innerHTML = "Rolling a random article...";
   wikiApi({action:"query", list:"random", rnnamespace:0, rnlimit:1})
   .then(function(data){
     var t = data.query.random[0].title;
     wikiSearchEl.value = t;
     loadWikiArticle(t);
-  }).catch(function(){});
+  }).catch(function(err){
+    meta.innerHTML = "Random failed: " + esc(String(err && err.message || err)) + " (network or blocker?)";
+  });
 });
 document.getElementById("wikiBack").addEventListener("click", function(){
   if(wikiHistIdx > 0){ wikiHistIdx -= 1; loadWikiArticle(wikiHistory[wikiHistIdx], false); }
