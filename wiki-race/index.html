@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wiki race: first one there wins</title>
+<meta name="description" content="Multiplayer Wikipedia racing: everyone starts on the same article, first to reach the target article by clicking links wins.">
+<style>
+  :root{ --bg:#111318; --surface:#171a21; --surface2:#1d212b; --border:#262b38;
+    --text:#d6d9e0; --muted:#8b93a5; --kw:#6ab0ff; --gold:#e5c07b; --pink:#ff7eb6; --green:#7ee2a8; }
+  html[data-theme="light"]{ --bg:#f4f5f7; --surface:#ffffff; --surface2:#eef0f4; --border:#d8dce6;
+    --text:#23262e; --muted:#5c6373; --kw:#1f5fd0; --gold:#946a00; --pink:#c2255c; --green:#137a43; }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font:15px/1.55 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+  header{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--border);
+    background:var(--surface);flex-wrap:wrap}
+  header .logo{font-weight:800;font-size:17px}
+  header .logo span{color:var(--gold)}
+  .badge{font-size:11.5px;color:var(--muted);border:1px solid var(--border);border-radius:99px;padding:2px 9px}
+  .badge b{color:var(--text)}
+  button{background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;
+    padding:7px 13px;font:inherit;font-size:13.5px;cursor:pointer}
+  button:hover{border-color:var(--kw)} button.primary{background:var(--kw);color:#fff;border-color:var(--kw);font-weight:700}
+  button:disabled{opacity:.45;cursor:default}
+  input[type=text]{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;
+    padding:9px 11px;font:inherit;font-size:14px;width:100%}
+  main{max-width:1280px;margin:0 auto;padding:18px 16px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:20px;max-width:560px;margin:24px auto}
+  .card h2{margin:0 0 6px} .card p{color:var(--muted);margin:6px 0 14px}
+  .row{display:flex;gap:10px} .row>*{flex:1}
+  .field{margin-bottom:12px} .field label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:5px}
+  .or{text-align:center;color:var(--muted);margin:14px 0;font-size:12.5px}
+  #raceView{display:none;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}
+  @media (max-width:900px){ #raceView{grid-template-columns:1fr} }
+  .pane{background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+  .pane-head{padding:10px 14px;border-bottom:1px solid var(--border);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .pane-head .ttl{font-weight:700}
+  #article{padding:16px 20px;max-height:calc(100vh - 210px);overflow:auto}
+  #article h2{font-size:19px;margin:20px 0 6px} #article h3{font-size:16px;margin:16px 0 4px}
+  #article p{margin:7px 0}
+  #article a{color:var(--kw);text-decoration:none;border-bottom:1px dotted var(--kw);cursor:pointer}
+  #article a:hover{border-bottom-style:solid}
+  .target-banner{background:var(--surface2);border:1px solid var(--gold);color:var(--text);
+    border-radius:10px;padding:8px 12px;font-size:13.5px}
+  .target-banner b{color:var(--gold)}
+  .player{border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin:10px 12px;background:var(--surface2)}
+  .player .nm{font-weight:700;display:flex;justify-content:space-between;gap:8px}
+  .player .cur{color:var(--kw);font-size:13.5px;margin-top:2px}
+  .player .meta{color:var(--muted);font-size:12px;margin-top:2px}
+  .trail{display:flex;flex-wrap:wrap;gap:4px;margin-top:7px}
+  .chip{font-size:11px;background:var(--bg);border:1px solid var(--border);border-radius:99px;padding:1px 8px;color:var(--muted)}
+  .chip.last{color:var(--text);border-color:var(--kw)}
+  .player.finished{border-color:var(--green)} .player.finished .nm::after{content:"finished";color:var(--green);font-size:11px}
+  .player.me{outline:1px solid var(--kw)}
+  #countdown{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;place-items:center;z-index:50}
+  #countdown .big{font-size:110px;font-weight:900;color:var(--gold)}
+  #results{display:none;position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:40;overflow:auto}
+  #results .sheet{background:var(--surface);border:1px solid var(--border);border-radius:14px;
+    max-width:720px;margin:40px auto;padding:22px}
+  .result-row{border-top:1px solid var(--border);padding:10px 0}
+  .result-row:first-of-type{border-top:none}
+  .err{color:var(--pink);font-size:13px;min-height:18px}
+  .hint{font-size:12px;color:var(--muted)}
+  a{color:var(--kw)}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">wiki<span>race</span></div>
+  <span class="badge" id="modeBadge">transport: <b>same-browser demo</b></span>
+  <span class="badge" id="roomBadge" style="display:none">room <b id="roomCodeLabel"></b></span>
+  <span class="badge" id="meBadge" style="display:none"></span>
+  <span style="flex:1"></span>
+  <button id="themeBtn" title="Toggle light / dark">&#9788;</button>
+</header>
+
+<main>
+  <!-- LOBBY -->
+  <section id="lobby" class="card">
+    <h2>Race the wiki.</h2>
+    <p>Everyone starts on the same article. First to reach the target article — clicking links only, no search — wins. You can watch every racer's trail live.</p>
+    <div class="field"><label>Your name</label><input type="text" id="nameInput" placeholder="e.g. Nathan" maxlength="24"></div>
+    <div class="row">
+      <button class="primary" id="createBtn">Create a room</button>
+    </div>
+    <div class="or">— or join one —</div>
+    <div class="row">
+      <input type="text" id="joinInput" placeholder="Room code, e.g. WIKI-4821" maxlength="12" style="text-transform:uppercase">
+      <button id="joinBtn" style="flex:0 0 auto">Join</button>
+    </div>
+    <div class="err" id="lobbyErr"></div>
+    <p class="hint" id="transportHint">Demo transport: rooms work across tabs/windows of <b>this browser</b>. For racing friends on other computers, add free Supabase keys in the page config and it becomes internet multiplayer.</p>
+  </section>
+
+  <!-- WAITING / SETUP -->
+  <section id="setup" class="card" style="display:none">
+    <h2 id="setupTitle">Room</h2>
+    <p id="setupStatus">Waiting for racers...</p>
+    <div id="rosterSetup" style="margin-bottom:14px"></div>
+    <div id="hostControls">
+      <div class="field"><label>Start article</label><input type="text" id="startInput" list="dlStart" placeholder="e.g. Octopus"><datalist id="dlStart"></datalist></div>
+      <div class="field"><label>Target article</label><input type="text" id="targetInput" list="dlTarget" placeholder="e.g. France"><datalist id="dlTarget"></datalist></div>
+      <div class="row">
+        <button id="randomPairBtn">Random pair</button>
+        <button class="primary" id="startRaceBtn">Start race</button>
+      </div>
+    </div>
+    <p class="hint" id="guestHint" style="display:none">The host picks the route. Sit tight.</p>
+    <div class="err" id="setupErr"></div>
+  </section>
+
+  <!-- RACE -->
+  <section id="raceView">
+    <div class="pane">
+      <div class="pane-head">
+        <span class="ttl" id="curTitle">...</span>
+        <span class="badge">clicks <b id="myClicks">0</b></span>
+        <span class="badge">time <b id="myTime">0:00</b></span>
+        <span style="flex:1"></span>
+        <button id="backBtn">back</button>
+      </div>
+      <div style="padding:10px 14px 0"><div class="target-banner" id="targetBanner"></div></div>
+      <div id="article">Loading...</div>
+    </div>
+    <div class="pane">
+      <div class="pane-head"><span class="ttl">Racers</span><span style="flex:1"></span><span class="badge" id="raceClock">0:00</span></div>
+      <div id="players"></div>
+      <div style="padding:0 12px 12px"><button id="endRaceBtn" style="display:none;width:100%">End race &amp; show results</button></div>
+    </div>
+  </section>
+</main>
+
+<div id="countdown"><div class="big" id="countNum">3</div></div>
+
+<div id="results">
+  <div class="sheet">
+    <h2 id="resultsTitle">Results</h2>
+    <div id="resultsBody"></div>
+    <div class="row" style="margin-top:16px">
+      <button id="againBtn" class="primary">Back to room setup</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ================= CONFIG =================
+   For internet multiplayer, create a free project at supabase.com and paste:
+     WR_CONFIG.supabaseUrl     = "https://YOURPROJECT.supabase.co"
+     WR_CONFIG.supabaseAnonKey = "YOUR ANON (PUBLIC) KEY"
+   Leave empty for the same-browser demo transport (BroadcastChannel). */
+window.WR_CONFIG = { supabaseUrl: "", supabaseAnonKey: "" };
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script>
+"use strict";
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+function fmtTime(ms){
+  if(ms == null) return "0:00";
+  var s = Math.max(0, Math.floor(ms / 1000));
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+
+/* ================= WIKIPEDIA ENGINE (from codeshape) ================= */
+function wikiApi(params){
+  params.format = "json"; params.origin = "*";
+  return fetch("https://en.wikipedia.org/w/api.php?" + new URLSearchParams(params).toString())
+    .then(function(r){ return r.json(); });
+}
+var WIKI_SKIP = {"see also":1,"references":1,"notes":1,"bibliography":1,"external links":1,
+  "further reading":1,"sources":1,"citations":1,"footnotes":1};
+var WIKI_NS = /^(file|category|help|wikipedia|template|special|media|talk|user|portal|book|draft|module|timeless):/i;
+function extractPara(el){
+  var raw = "", anchors = [];
+  (function walk(node){
+    if(node.nodeType === 3){ raw += node.textContent; return; }
+    if(node.nodeType !== 1) return;
+    var tag = node.tagName;
+    if(tag === "SUP" || tag === "STYLE" || tag === "SCRIPT") return;
+    if(tag === "A"){
+      var href = node.getAttribute("href") || "";
+      var title = node.getAttribute("title") || "";
+      var isLink = /^\/wiki\//.test(href) && title && !WIKI_NS.test(title) &&
+                   !(node.classList && node.classList.contains("new"));
+      var start = raw.length;
+      node.childNodes.forEach(walk);
+      if(isLink && raw.length > start){
+        anchors.push({anchor: raw.slice(start).replace(/\s+/g, " ").trim(), title: title});
+      }
+      return;
+    }
+    if(tag === "BR"){ raw += " "; return; }
+    node.childNodes.forEach(walk);
+  })(el);
+  var text = raw.replace(/\s+/g, " ").trim();
+  var links = [], cursor = 0;
+  anchors.forEach(function(a){
+    if(!a.anchor) return;
+    var idx = text.indexOf(a.anchor, cursor);
+    if(idx < 0) idx = text.indexOf(a.anchor);
+    if(idx < 0) return;
+    links.push({start: idx, end: idx + a.anchor.length, title: a.title});
+    cursor = idx + a.anchor.length;
+  });
+  return {text: text, links: links};
+}
+function parseHtmlSections(html, title){
+  var doc = new DOMParser().parseFromString(html, "text/html");
+  var root = doc.querySelector(".mw-parser-output") || doc.body;
+  root.querySelectorAll("table, figure, sup.reference, .reference, .infobox, .sidebar, .navbox, .mw-editsection, .hatnote, style, script, .IPA, .noprint, .thumb, .gallery, .reflist, .portal").forEach(function(el){ el.remove(); });
+  var sections = [{title: title, level: 0, paras: []}], cur = sections[0];
+  root.querySelectorAll("h2, h3, p").forEach(function(el){
+    if(el.closest("table, figure, ul, ol")) return;
+    if(el.tagName === "P"){
+      var para = extractPara(el);
+      if(para.text.split(/\s+/).length >= 3) cur.paras.push(para);
+      return;
+    }
+    var t = el.textContent.replace(/\[edit\]/g, "").trim();
+    if(!t) return;
+    cur = {title: t, level: el.tagName === "H2" ? 1 : 2, paras: []};
+    sections.push(cur);
+  });
+  return sections.filter(function(s){ return !WIKI_SKIP[s.title.toLowerCase()]; });
+}
+function fetchArticle(title){
+  return wikiApi({action: "parse", page: title, prop: "text", redirects: 1, disableeditsection: 1})
+    .then(function(data){
+      if(!data || !data.parse) throw new Error("not found");
+      return {title: data.parse.title, sections: parseHtmlSections(data.parse.text["*"], data.parse.title)};
+    });
+}
+function suggest(input, datalist){
+  var q = input.value.trim();
+  if(q.length < 2){ return; }
+  wikiApi({action: "opensearch", search: q, limit: 6, namespace: 0}).then(function(d){
+    datalist.innerHTML = "";
+    (d[1] || []).forEach(function(t){
+      var o = document.createElement("option"); o.value = t; datalist.appendChild(o);
+    });
+  }).catch(function(){});
+}
+
+/* ================= STATE ================= */
+var me = {id: "p" + Math.random().toString(36).slice(2, 9), name: ""};
+var roomCode = "", isHost = false, rt = null;
+var players = {};           /* id -> {id,name,current,clicks,trail[],status,finishMs} */
+var race = {active: false, start: "", target: "", startAt: 0, finishedCount: 0};
+var myTrail = [], myClicks = 0, myCurrent = "", myHistory = [], myFinished = false;
+var articleCache = {};
+
+/* ================= TRANSPORTS ================= */
+function makeLocalRT(code, onMsg, onRoster){
+  var bc = new BroadcastChannel("wiki-race-" + code);
+  var peers = {};
+  function roster(){ onRoster(Object.keys(peers).map(function(k){ return peers[k]; })); }
+  bc.onmessage = function(ev){
+    var m = ev.data || {};
+    if(m.from === me.id) return;
+    if(m.kind === "join"){
+      peers[m.from] = {id: m.from, name: m.name};
+      bc.postMessage({kind: "present", from: me.id, name: me.name});
+      roster();
+    } else if(m.kind === "present"){
+      peers[m.from] = {id: m.from, name: m.name}; roster();
+    } else if(m.kind === "leave"){
+      delete peers[m.from]; roster();
+    } else { onMsg(m); }
+  };
+  return {
+    mode: "same-browser demo",
+    join: function(){ bc.postMessage({kind: "join", from: me.id, name: me.name}); },
+    send: function(type, payload){ bc.postMessage({kind: "msg", type: type, from: me.id, name: me.name, payload: payload}); },
+    leave: function(){ try{ bc.postMessage({kind: "leave", from: me.id}); bc.close(); }catch(e){} }
+  };
+}
+function makeSupabaseRT(code, onMsg, onRoster){
+  var client = window.supabase.createClient(WR_CONFIG.supabaseUrl, WR_CONFIG.supabaseAnonKey);
+  var channel = client.channel("wiki-race-" + code, {config: {broadcast: {self: false}, presence: {key: me.id}}});
+  channel.on("broadcast", {event: "msg"}, function(m){ onMsg(m.payload); });
+  channel.on("presence", {event: "sync"}, function(){
+    var st = channel.presenceState(), list = [];
+    Object.keys(st).forEach(function(k){ (st[k] || []).forEach(function(p){ list.push({id: p.id, name: p.name}); }); });
+    onRoster(list);
+  });
+  return {
+    mode: "internet (Supabase)",
+    join: function(){
+      channel.subscribe(function(status){
+        if(status === "SUBSCRIBED"){ channel.track({id: me.id, name: me.name}); }
+      });
+    },
+    send: function(type, payload){ channel.send({type: "broadcast", event: "msg", payload: {type: type, from: me.id, name: me.name, payload: payload}}); },
+    leave: function(){ try{ client.removeChannel(channel); }catch(e){} }
+  };
+}
+
+/* ================= ROOM FLOW ================= */
+function enterRoom(code, host){
+  roomCode = code; isHost = host;
+  me.name = ($("nameInput").value.trim() || "Racer");
+  players = {}; race.active = false;
+  players[me.id] = {id: me.id, name: me.name, current: "-", clicks: 0, trail: [], status: "lobby", finishMs: null};
+  var useSupabase = !!(WR_CONFIG.supabaseUrl && WR_CONFIG.supabaseAnonKey && window.supabase);
+  rt = useSupabase ? makeSupabaseRT(code, onNetMsg, onRoster) : makeLocalRT(code, onNetMsg, onRoster);
+  $("modeBadge").innerHTML = "transport: <b>" + esc(rt.mode) + "</b>";
+  $("roomCodeLabel").textContent = code;
+  $("roomBadge").style.display = "";
+  $("meBadge").style.display = "";
+  $("meBadge").innerHTML = "you: <b>" + esc(me.name) + "</b>" + (host ? " (host)" : "");
+  $("lobby").style.display = "none";
+  $("setup").style.display = "";
+  $("setupTitle").textContent = "Room " + code;
+  $("hostControls").style.display = host ? "" : "none";
+  $("guestHint").style.display = host ? "none" : "";
+  $("endRaceBtn").style.display = host ? "" : "none";
+  rt.join();
+  renderRoster();
+}
+function onRoster(list){
+  list.forEach(function(p){
+    if(!players[p.id]) players[p.id] = {id: p.id, name: p.name, current: "-", clicks: 0, trail: [], status: "lobby", finishMs: null};
+    else players[p.id].name = p.name;
+  });
+  /* ask everyone to (re)share state so late joiners catch up */
+  if(rt) rt.send("sync-request", {});
+  renderRoster(); renderPlayers();
+}
+function onNetMsg(m){
+  if(!m || m.from === me.id) return;
+  var p = m.payload || {};
+  if(!players[m.from]) players[m.from] = {id: m.from, name: m.name || "Racer", current: "-", clicks: 0, trail: [], status: "lobby", finishMs: null};
+  if(m.type === "sync-request"){ broadcastMyState(); }
+  else if(m.type === "config"){
+    $("startInput").value = p.start || ""; $("targetInput").value = p.target || "";
+    $("setupStatus").textContent = "Host set the route: " + (p.start || "?") + " -> " + (p.target || "?");
+  }
+  else if(m.type === "state"){
+    var pl = players[m.from];
+    pl.current = p.current; pl.clicks = p.clicks; pl.trail = p.trail || [];
+    pl.status = p.status; pl.finishMs = p.finishMs;
+    renderPlayers();
+  }
+  else if(m.type === "start"){ beginRace(p.start, p.target, p.startAt); }
+  else if(m.type === "results"){ showResults(); }
+  else if(m.type === "lobby"){ backToSetup(); }
+  renderRoster();
+}
+function broadcastMyState(){
+  if(!rt) return;
+  rt.send("state", {current: myCurrent || "-", clicks: myClicks, trail: myTrail,
+    status: myFinished ? "finished" : (race.active ? "racing" : "lobby"),
+    finishMs: myFinished ? (Date.now() - race.startAt) : null});
+}
+function renderRoster(){
+  var names = Object.values(players).map(function(p){ return esc(p.name) + (p.id === me.id ? " (you)" : ""); });
+  $("rosterSetup").innerHTML = "<b>Racers:</b> " + (names.join(", ") || "...");
+  if(isHost){
+    $("setupStatus").textContent = names.length > 1 ? "Ready when you are." : "Share the room code. Racing solo works too.";
+  }
+}
+
+/* ================= RACE ================= */
+function beginRace(start, target, startAt){
+  race = {active: true, start: start, target: target, startAt: startAt, finishedCount: 0};
+  myTrail = [start]; myClicks = 0; myHistory = []; myFinished = false; myCurrent = "";
+  $("setup").style.display = "none";
+  $("raceView").style.display = "grid";
+  $("results").style.display = "none";
+  $("targetBanner").innerHTML = "Race to: <b>" + esc(target) + "</b> &nbsp;·&nbsp; links only, no search, no address bar tricks.";
+  var cd = $("countdown"); cd.style.display = "grid";
+  var tick = function(){
+    var left = startAt - Date.now();
+    if(left > 0){ $("countNum").textContent = Math.ceil(left / 1000); setTimeout(tick, 120); }
+    else {
+      $("countNum").textContent = "GO!";
+      setTimeout(function(){ cd.style.display = "none"; }, 450);
+      navigate(start, false);
+    }
+  };
+  tick();
+}
+function navigate(title, countClick){
+  $("article").innerHTML = "Loading " + esc(title) + "...";
+  var done = function(art){
+    myCurrent = art.title;
+    if(countClick){
+      myClicks += 1; myTrail.push(art.title); myHistory.push(art.title);
+    }
+    if(myHistory[myHistory.length - 1] !== art.title) myHistory.push(art.title);
+    renderArticle(art);
+    $("curTitle").textContent = art.title;
+    $("myClicks").textContent = myClicks;
+    if(race.active && !myFinished && art.title === race.target){
+      myFinished = true;
+      broadcastMyState();
+      showResults();
+    } else { broadcastMyState(); }
+    $("article").scrollTop = 0;
+  };
+  if(articleCache[title]){ done(articleCache[title]); return; }
+  fetchArticle(title).then(function(art){
+    articleCache[title] = art; articleCache[art.title] = art;
+    done(art);
+  }).catch(function(){
+    $("article").innerHTML = "Could not load " + esc(title) + ". Try another link.";
+  });
+}
+function renderArticle(art){
+  var html = "";
+  art.sections.forEach(function(sec){
+    if(sec.level > 0) html += "<h" + (sec.level === 1 ? "2" : "3") + ">" + esc(sec.title) + "</h" + (sec.level === 1 ? "2" : "3") + ">";
+    sec.paras.forEach(function(para){
+      html += "<p>" + paraWithLinks(para) + "</p>";
+    });
+  });
+  $("article").innerHTML = html || "<p>(No readable text on this page. Pick another link.)</p>";
+}
+function paraWithLinks(para){
+  var out = "", last = 0;
+  para.links.forEach(function(l){
+    out += esc(para.text.slice(last, l.start));
+    out += '<a data-title="' + esc(l.title) + '">' + esc(para.text.slice(l.start, l.end)) + "</a>";
+    last = l.end;
+  });
+  return out + esc(para.text.slice(last));
+}
+$("article").addEventListener("click", function(ev){
+  var a = ev.target.closest("a[data-title]");
+  if(!a) return;
+  if(myFinished) return;
+  navigate(a.dataset.title, true);
+});
+$("backBtn").addEventListener("click", function(){
+  if(myHistory.length > 1){
+    myHistory.pop();
+    var prev = myHistory[myHistory.length - 1];
+    /* going back is free, but it is not a new click and does not extend the trail */
+    var art = articleCache[prev];
+    if(art){
+      myCurrent = art.title;
+      renderArticle(art);
+      $("curTitle").textContent = art.title;
+      broadcastMyState();
+    } else { navigate(prev, false); }
+  }
+});
+function renderPlayers(){
+  var list = Object.values(players).slice().sort(function(a, b){
+    if(a.status === "finished" && b.status !== "finished") return -1;
+    if(b.status === "finished" && a.status !== "finished") return 1;
+    return a.clicks - b.clicks;
+  });
+  $("players").innerHTML = list.map(function(p){
+    var trail = (p.trail || []).map(function(t, i, arr){
+      return '<span class="chip' + (i === arr.length - 1 ? " last" : "") + '">' + esc(t) + "</span>";
+    }).join("");
+    var stat = p.status === "finished" ? ("in " + fmtTime(p.finishMs)) :
+               (race.active ? fmtTime(Date.now() - race.startAt) : "waiting");
+    return '<div class="player' + (p.id === me.id ? " me" : "") + (p.status === "finished" ? " finished" : "") + '">' +
+      '<div class="nm"><span>' + esc(p.name) + (p.id === me.id ? " (you)" : "") + '</span><span>' + stat + "</span></div>" +
+      '<div class="cur">' + esc(p.current || "-") + "</div>" +
+      '<div class="meta">' + p.clicks + " clicks</div>" +
+      (trail ? '<div class="trail">' + trail + "</div>" : "") + "</div>";
+  }).join("");
+}
+function showResults(){
+  var list = Object.values(players).slice().sort(function(a, b){
+    if(a.status === "finished" && b.status !== "finished") return -1;
+    if(b.status === "finished" && a.status !== "finished") return 1;
+    if(a.status === "finished" && b.status === "finished") return (a.finishMs || 0) - (b.finishMs || 0);
+    return a.clicks - b.clicks;
+  });
+  $("resultsTitle").textContent = "Results: " + race.start + " -> " + race.target;
+  $("resultsBody").innerHTML = list.map(function(p, i){
+    var head = (i + 1) + ". " + esc(p.name) + (p.id === me.id ? " (you)" : "") +
+      " — " + (p.status === "finished" ? ("finished in " + fmtTime(p.finishMs)) : "still racing") +
+      " · " + p.clicks + " clicks";
+    var trail = (p.trail || []).map(function(t){ return '<span class="chip">' + esc(t) + "</span>"; }).join(" ");
+    return '<div class="result-row"><b>' + head + '</b><div class="trail">' + trail + "</div></div>";
+  }).join("");
+  $("results").style.display = "block";
+}
+function backToSetup(){
+  race.active = false; myFinished = false; myTrail = []; myClicks = 0; myCurrent = "";
+  Object.values(players).forEach(function(p){ p.status = "lobby"; p.current = "-"; p.clicks = 0; p.trail = []; p.finishMs = null; });
+  $("results").style.display = "none";
+  $("raceView").style.display = "none";
+  $("setup").style.display = "";
+  broadcastMyState(); renderRoster(); renderPlayers();
+}
+
+/* ================= WIRING ================= */
+$("createBtn").addEventListener("click", function(){
+  var code = "WIKI-" + Math.floor(1000 + Math.random() * 9000);
+  enterRoom(code, true);
+});
+$("joinBtn").addEventListener("click", function(){
+  var code = $("joinInput").value.trim().toUpperCase();
+  if(!/^WIKI-\d{4}$/.test(code)){ $("lobbyErr").textContent = "Room codes look like WIKI-4821."; return; }
+  enterRoom(code, false);
+});
+["startInput", "targetInput"].forEach(function(id){
+  $(id).addEventListener("input", function(){
+    suggest($(id), $(id === "startInput" ? "dlStart" : "dlTarget"));
+    if(isHost && rt) rt.send("config", {start: $("startInput").value.trim(), target: $("targetInput").value.trim()});
+  });
+});
+$("randomPairBtn").addEventListener("click", function(){
+  Promise.all([
+    wikiApi({action: "query", list: "random", rnnamespace: 0, rnlimit: 1}),
+    wikiApi({action: "query", list: "random", rnnamespace: 0, rnlimit: 1})
+  ]).then(function(ds){
+    $("startInput").value = ds[0].query.random[0].title;
+    $("targetInput").value = ds[1].query.random[0].title;
+    if(rt) rt.send("config", {start: $("startInput").value.trim(), target: $("targetInput").value.trim()});
+  }).catch(function(){ $("setupErr").textContent = "Random lookup failed - check your connection."; });
+});
+$("startRaceBtn").addEventListener("click", function(){
+  var s = $("startInput").value.trim(), t = $("targetInput").value.trim();
+  if(!s || !t){ $("setupErr").textContent = "Pick a start and a target article."; return; }
+  if(s.toLowerCase() === t.toLowerCase()){ $("setupErr").textContent = "Start and target must differ."; return; }
+  var startAt = Date.now() + 3500;
+  rt.send("start", {start: s, target: t, startAt: startAt});
+  beginRace(s, t, startAt);
+});
+$("endRaceBtn").addEventListener("click", function(){
+  if(rt) rt.send("results", {});
+  showResults();
+});
+$("againBtn").addEventListener("click", function(){
+  if(rt) rt.send("lobby", {});
+  backToSetup();
+});
+$("themeBtn").addEventListener("click", function(){
+  var h = document.documentElement;
+  h.dataset.theme = h.dataset.theme === "light" ? "dark" : "light";
+});
+setInterval(function(){
+  if(race.active){
+    $("raceClock").textContent = fmtTime(Date.now() - race.startAt);
+    if(!myFinished) $("myTime").textContent = fmtTime(Date.now() - race.startAt);
+    renderPlayers();
+  }
+}, 1000);
+try{
+  var savedName = localStorage.getItem("wikirace-name");
+  if(savedName) $("nameInput").value = savedName;
+}catch(e){}
+$("nameInput").addEventListener("change", function(){
+  try{ localStorage.setItem("wikirace-name", $("nameInput").value.trim()); }catch(e){}
+});
+</script>
+</body>
+</html>
