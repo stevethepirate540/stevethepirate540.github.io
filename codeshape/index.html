@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>codeshape: read prose like code</title>
+<style>
+  :root{
+    --bg:#111318; --surface:#1a1d24; --surface2:#22252e; --text:#e8eaf0; --muted:#9aa1b1;
+    --border:#333845; --accent:#3e63dd;
+  }
+  html[data-theme="light"]{
+    --bg:#f4f4f6; --surface:#ffffff; --surface2:#ececf0; --text:#17181c; --muted:#5c6270;
+    --border:#d4d6dd; --accent:#3e63dd;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;
+    padding:10px 14px;border-bottom:1px solid var(--border);background:var(--surface)}
+  header .logo{font-family:ui-monospace,Menlo,monospace;font-weight:700;font-size:17px}
+  header .tag{color:var(--muted);font-family:ui-monospace,Menlo,monospace;font-size:14px}
+  header .spacer{flex:1}
+  button, .btnlike{cursor:pointer;background:var(--surface2);color:var(--text);
+    border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:13px}
+  button[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+  button:hover{filter:brightness(1.15)}
+  .group{display:inline-flex;gap:0}
+  .group button{border-radius:0}
+  .group button:first-child{border-radius:8px 0 0 8px}
+  .group button:last-child{border-radius:0 8px 8px 0}
+  main{max-width:1200px;margin:0 auto;padding:14px;display:grid;
+    grid-template-columns:1fr 1fr;gap:14px}
+  body[data-width="narrow"] main{max-width:900px}
+  body[data-width="wide"] main{max-width:100%}
+  @media (max-width:820px){ main{grid-template-columns:1fr} }
+  .pane{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+  .pane-head{display:flex;align-items:center;gap:8px;padding:8px 12px;
+    border-bottom:1px solid var(--border);font-family:ui-monospace,Menlo,monospace;font-size:13px}
+  .pane-head .meta{color:var(--muted)}
+  .pane-head .spacer{flex:1}
+  textarea{width:100%;min-height:420px;resize:vertical;border:0;outline:none;padding:14px;
+    background:transparent;color:var(--text);font-size:15px;line-height:1.55;font-family:inherit}
+  #output{padding:12px 6px;min-height:420px;overflow-x:auto;
+    font-family:ui-monospace,Menlo,Consolas,monospace}
+  .para{position:relative;margin-bottom:var(--paragap,12px)}
+  .para .foldbtn{position:absolute;top:0;right:6px;font-size:11px;padding:2px 7px;opacity:.55}
+  .line{display:flex;gap:12px;padding:1px 8px;border-radius:4px;cursor:pointer;white-space:pre-wrap}
+  .line .num{min-width:30px;text-align:right;color:var(--muted);user-select:none;flex:none}
+  .line.current{background:var(--surface2)}
+  body.focusmode .line{opacity:.22}
+  body.focusmode .line.current{opacity:1}
+  .morebtn{margin:2px 0 2px 50px;font-size:12px}
+  .kw{color:#6a8dff} html[data-theme="light"] .kw{color:#2f4fd0}
+  .name{color:#3ecf8e} html[data-theme="light"] .name{color:#177a4c}
+  .numv{color:#f0943a} html[data-theme="light"] .numv{color:#c05f10}
+  .neg{color:#ff6b72;font-weight:600} html[data-theme="light"] .neg{color:#d92d34}
+  .quote,.comment{color:var(--muted);font-style:italic}
+  .heading{color:#c08af0;font-weight:700} html[data-theme="light"] .heading{color:#8e2fc0}
+  footer{max-width:1200px;margin:0 auto;padding:4px 14px 22px;color:var(--muted);font-size:13px;
+    display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+  dialog{background:var(--surface);color:var(--text);border:1px solid var(--border);
+    border-radius:12px;padding:18px 20px;min-width:290px}
+  dialog::backdrop{background:rgba(0,0,0,.5)}
+  dialog h3{margin:0 0 12px}
+  dialog .row{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:9px 0}
+  dialog label{font-size:13px}
+  .legend div{margin:6px 0;font-size:14px}
+  a{color:var(--accent)}
+</style>
+</head>
+<body data-width="normal">
+<header>
+  <span class="logo">codeshape</span><span class="tag">/ read prose like code</span>
+  <span class="spacer"></span>
+  <span class="group" role="group" aria-label="Line width">
+    <button data-widthbtn="narrow">Narrow</button>
+    <button data-widthbtn="normal" aria-pressed="true">Normal</button>
+    <button data-widthbtn="wide">Wide</button>
+  </span>
+  <button id="focusBtn" title="Focus mode (f)">Focus</button>
+  <button id="aaBtn" title="Text size and spacing">Aa</button>
+  <button id="colorsBtn" aria-pressed="true" title="Syntax colors">&lt;/&gt;</button>
+  <button id="themeBtn" title="Toggle light / dark">&#9788;</button>
+  <a id="bookmarklet" class="btnlike" href="#" title="codeshape" style="text-decoration:none">Bookmarklet</a>
+</header>
+
+<main>
+  <section class="pane">
+    <div class="pane-head"><span>input.txt</span><span class="meta" id="wordCount"></span>
+      <span class="spacer"></span>
+      <button id="openBtn">open</button>
+      <button id="clearBtn">clear</button>
+      <input type="file" id="fileInput" accept=".txt,.md,.pdf" hidden>
+    </div>
+    <textarea id="input" aria-label="Text to reshape" placeholder="Paste or type text here, or drop a .txt, .md or PDF file anywhere on the page."></textarea>
+  </section>
+
+  <section class="pane">
+    <div class="pane-head"><span>output.prose</span><span class="meta" id="lineCount"></span>
+      <span class="spacer"></span>
+      <button id="legendBtn">colors</button>
+    </div>
+    <div id="output"></div>
+  </section>
+</main>
+
+<footer>
+  <span>Runs in your browser &middot; nothing is sent anywhere</span>
+  <span>j/k move &middot; f focus &middot; z fold</span>
+  <span id="stats"></span>
+  <span><strong>Drag the Bookmarklet button to your bookmarks bar.</strong>
+    Then select text on any page and click it to open the selection here.</span>
+</footer>
+
+<dialog id="aaDialog">
+  <h3>Text size and spacing</h3>
+  <div class="row"><label>Font size</label><input type="range" id="optSize" min="13" max="24" step="1" value="14"></div>
+  <div class="row"><label>Line height</label><input type="range" id="optLH" min="1.4" max="2" step="0.05" value="1.6"></div>
+  <div class="row"><label>Paragraph gap</label><input type="range" id="optGap" min="0" max="32" step="1" value="12"></div>
+  <div class="row"><label>Letter spacing (em)</label><input type="range" id="optLS" min="-0.02" max="0.1" step="0.01" value="0"></div>
+  <div class="row"><label>Font</label>
+    <select id="optFont">
+      <option value="mono" selected>Mono</option>
+      <option value="sans">Sans</option>
+      <option value="serif">Serif</option>
+    </select></div>
+  <div class="row"><button id="aaReset">Reset</button><button id="aaClose">Done</button></div>
+</dialog>
+
+<dialog id="legendDialog" class="legend">
+  <h3>Colors</h3>
+  <div><span class="heading">Headings</span> &mdash; titles and section breaks</div>
+  <div><span class="kw">Keywords</span> &mdash; and, but, or, so, because, if, when, then: the words that steer a sentence</div>
+  <div><span class="name">Names</span> &mdash; capitalized words that are not at the start of a sentence</div>
+  <div><span class="numv">Numbers</span> &mdash; digits, dates, and amounts</div>
+  <div><span class="neg">Negations</span> &mdash; not, never, no, none: words that flip meaning</div>
+  <div><span class="quote">Quotes</span> &mdash; words inside quotation marks</div>
+  <div><span class="comment">Comments</span> &mdash; text in (parentheses) and [brackets]</div>
+  <div class="row"><span></span><button id="legendClose">Done</button></div>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+"use strict";
+/* ---------- reshaping (Gustav's codeshape logic, ported to JS) ---------- */
+var KEYWORDS = {and:1,but:1,or:1,so:1,because:1,if:1,when:1,then:1,although:1,though:1,
+  while:1,whereas:1,since:1,unless:1,until:1,whenever:1,yet:1,nor:1};
+var NEGATIONS = {not:1,never:1,no:1,none:1,neither:1,cannot:1,"can't":1,"won't":1,
+  "don't":1,"doesn't":1,"didn't":1,"isn't":1,"aren't":1,"wasn't":1,"weren't":1,
+  "shouldn't":1,"wouldn't":1,"couldn't":1};
+var SUBORDINATORS = {because:1,although:1,though:1,while:1,whereas:1,since:1,unless:1,
+  until:1,if:1,when:1,whenever:1,where:1,which:1,who:1,whom:1,whose:1};
+
+function splitSentences(text){
+  text = text.replace(/\s+/g," ").trim();
+  if(!text) return [];
+  return text.split(/(?<=[.!?])\s+(?=[A-Z0-9"“'(])/).map(function(s){return s.trim();}).filter(Boolean);
+}
+function splitPlain(text){
+  var pattern = /(?<=[,;:])\s*(?=(?:and|but|or|so|yet)\b)|(?<=:)\s+|(?<=;)\s+|\s+(?=(?:because|although|though|while|whereas|since|unless|until|whenever)\b)/i;
+  var raw = text.split(pattern), out = [], level = 0;
+  raw.forEach(function(piece, i){
+    piece = (piece||"").trim();
+    if(!piece) return;
+    var m = piece.match(/[A-Za-z']+/), w = m ? m[0].toLowerCase() : "";
+    if(i === 0 || out.length === 0){ out.push([piece,0,"main"]); }
+    else if(SUBORDINATORS[w]){ level += 1; out.push([piece,level,"sub"]); }
+    else if(KEYWORDS[w]){ out.push([piece, Math.max(level,1), "coord"]); }
+    else { out.push([piece, level + 1, "cont"]); }
+  });
+  return out;
+}
+function splitClauses(sentence){
+  var tokens = sentence.split(/(\([^)]*\)|\[[^\]]*\])/), segments = [];
+  tokens.forEach(function(tok){
+    if(!tok) return;
+    if(tok.charAt(0) === "(" || tok.charAt(0) === "["){ segments.push([tok.trim(),1,"comment"]); }
+    else { segments = segments.concat(splitPlain(tok)); }
+  });
+  var cleaned = [];
+  segments.forEach(function(seg){
+    var m = seg[0].match(/^([.,;:]+)\s*(.*)$/s);
+    if(m && cleaned.length){
+      var prev = cleaned[cleaned.length-1];
+      cleaned[cleaned.length-1] = [prev[0] + m[1], prev[1], prev[2]];
+      if(m[2].trim()) cleaned.push([m[2].trim(), prev[1], seg[2]]);
+    } else { cleaned.push(seg); }
+  });
+  return cleaned;
+}
+function reshape(text){
+  /* returns paragraphs: arrays of lines {text, indent, heading, blank} */
+  var paras = [], rawParas = text.replace(/\r\n?/g,"\n").split(/\n\s*\n/);
+  rawParas.forEach(function(paraRaw, pi){
+    var para = paraRaw.trim();
+    if(!para) return;
+    var lines = [], rawLines = para.split("\n").map(function(s){return s.trim();}).filter(Boolean);
+    var body = para;
+    if(rawLines.length > 1 && rawLines[0].split(/\s+/).length <= 10 && !/[.,;:]$/.test(rawLines[0])){
+      lines.push({text:rawLines[0], indent:0, heading:true});
+      lines.push({text:"", indent:0, blank:true});
+      body = rawLines.slice(1).join(" ");
+    } else if(pi === 0 && rawLines.length === 1 && para.split(/\s+/).length <= 10 && !/\.$/.test(para)){
+      lines.push({text:para, indent:0, heading:true});
+      paras.push(lines); return;
+    }
+    splitSentences(body).forEach(function(sent){
+      splitClauses(sent).forEach(function(seg){
+        lines.push({text:seg[0], indent:seg[1], heading:false});
+      });
+    });
+    paras.push(lines);
+  });
+  return paras;
+}
+
+/* ---------- highlighting ---------- */
+function esc(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+function highlight(seg){
+  var tokenRe = /"[^"]*"|“[^”]*”|\d[\d,]*(?:\.\d+)?%?|[A-Za-z][A-Za-z0-9]*(?:'[A-Za-z]+)?|./gs;
+  var out = "", wordIndex = -1, m;
+  while((m = tokenRe.exec(seg)) !== null){
+    var w = m[0];
+    if(w.charAt(0) === '"' || w.charAt(0) === "“"){ out += '<span class="quote">' + esc(w) + "</span>"; continue; }
+    if(/^\d[\d,]*(?:\.\d+)?%?$/.test(w)){ out += '<span class="numv">' + esc(w) + "</span>"; continue; }
+    if(!/^[A-Za-z][A-Za-z0-9]*(?:'[A-Za-z]+)?$/.test(w)){ out += esc(w); continue; }
+    wordIndex += 1;
+    var lw = w.toLowerCase();
+    if(NEGATIONS[lw]){ out += '<span class="neg">' + esc(w) + "</span>"; }
+    else if(KEYWORDS[lw]){ out += '<span class="kw">' + esc(w) + "</span>"; }
+    else if(/^[A-Z]/.test(w) && wordIndex > 0){ out += '<span class="name">' + esc(w) + "</span>"; }
+    else { out += esc(w); }
+  }
+  return out;
+}
+
+/* ---------- rendering ---------- */
+var inputEl = document.getElementById("input"),
+    outputEl = document.getElementById("output"),
+    colorsOn = true, currentLine = 0, allLines = [];
+
+var DEFAULT_TEXT = [
+  "Why code is easier to scan",
+  "",
+  "Code gets one statement per line, so your eye can move fast, and the important words stand out in color. Prose does the opposite: it packs a whole idea into one gray block, and you have to hold all of it in your head at once (which is why long paragraphs feel tiring).",
+  "",
+  "This page borrows the code layout for prose. Sentences become statements, clauses that begin with because or but step in one level, and words like not and never are flagged in pink, so you never miss the one word that flips the meaning."
+].join("\n");
+
+function render(){
+  var text = inputEl.value;
+  var paras = reshape(text);
+  allLines = [];
+  outputEl.innerHTML = "";
+  var n = 0;
+  paras.forEach(function(lines, pi){
+    if(pi > 0){
+      n += 1;
+      var blank = document.createElement("div");
+      blank.className = "line blank";
+      blank.innerHTML = '<span class="num">' + n + '</span><span></span>';
+      outputEl.appendChild(blank); allLines.push(blank);
+    }
+    var group = document.createElement("div");
+    group.className = "para";
+    var firstOfPara = true;
+    lines.forEach(function(line){
+      n += 1;
+      var div = document.createElement("div");
+      div.className = "line";
+      var content;
+      if(line.blank){ content = ""; }
+      else if(line.heading){ content = '<span class="heading"># ' + esc(line.text) + "</span>"; }
+      else if(line.text.charAt(0) === "(" || line.text.charAt(0) === "["){
+        content = '<span class="comment">' + esc(line.text) + "</span>";
+      }
+      else { content = colorsOn ? highlight(line.text) : esc(line.text); }
+      div.innerHTML = '<span class="num">' + n + '</span><span style="padding-left:' +
+        (line.indent * 22) + 'px">' + content + "</span>";
+      div.addEventListener("click", function(){ setCurrent(div); });
+      group.appendChild(div); allLines.push(div);
+      if(firstOfPara){
+        firstOfPara = false;
+        var fb = document.createElement("button");
+        fb.className = "foldbtn"; fb.textContent = "fold";
+        fb.title = "Fold paragraph (z)";
+        fb.addEventListener("click", function(ev){ ev.stopPropagation(); toggleFold(group, fb); });
+        group.appendChild(fb);
+      }
+    });
+    outputEl.appendChild(group);
+  });
+  document.getElementById("lineCount").textContent = n ? (n + " lines") : "";
+  var words = text.trim() ? text.trim().split(/\s+/).length : 0;
+  document.getElementById("wordCount").textContent = words ? (words + " words") : "";
+  var sentences = text.trim() ? splitSentences(text.replace(/\n+/g," ")).length : 0;
+  document.getElementById("stats").textContent =
+    paras.length + " ¶ · " + sentences + " sentences · ~" + Math.max(1, Math.round(words/200)) + " min read";
+  if(allLines.length) setCurrent(allLines[Math.min(currentLine, allLines.length - 1)]);
+}
+function setCurrent(div){
+  allLines.forEach(function(l){ l.classList.remove("current"); });
+  if(div){ div.classList.add("current"); currentLine = allLines.indexOf(div); }
+}
+function toggleFold(group, btn){
+  var lines = group.querySelectorAll(".line"), folded = group.dataset.folded === "1";
+  if(!folded){
+    var hidden = 0;
+    lines.forEach(function(l, i){ if(i > 0){ l.style.display = "none"; hidden += 1; } });
+    var more = document.createElement("button");
+    more.className = "morebtn"; more.textContent = "⋯ " + hidden + " more lines";
+    more.addEventListener("click", function(){ toggleFold(group, btn); });
+    group.appendChild(more); group.dataset.folded = "1"; if(btn) btn.textContent = "unfold";
+  } else {
+    lines.forEach(function(l){ l.style.display = ""; });
+    var more = group.querySelector(".morebtn"); if(more) more.remove();
+    group.dataset.folded = ""; if(btn) btn.textContent = "fold";
+  }
+}
+
+/* ---------- controls ---------- */
+inputEl.addEventListener("input", function(){
+  try{ localStorage.setItem("codeshape-input", inputEl.value); }catch(e){}
+  render();
+});
+document.getElementById("clearBtn").addEventListener("click", function(){ inputEl.value = ""; render(); inputEl.focus(); });
+var fileInput = document.getElementById("fileInput");
+document.getElementById("openBtn").addEventListener("click", function(){ fileInput.click(); });
+fileInput.addEventListener("change", function(){ if(fileInput.files[0]) loadFile(fileInput.files[0]); });
+document.addEventListener("dragover", function(e){ e.preventDefault(); });
+document.addEventListener("drop", function(e){
+  e.preventDefault();
+  if(e.dataTransfer.files && e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+});
+function loadFile(file){
+  if(/\.pdf$/i.test(file.name)){
+    if(!window.pdfjsLib){ alert("PDF support could not load. Paste the text instead."); return; }
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    file.arrayBuffer().then(function(buf){ return pdfjsLib.getDocument({data:buf}).promise; })
+    .then(function(pdf){
+      var pages = [];
+      for(var i = 1; i <= pdf.numPages; i++){
+        pages.push(pdf.getPage(i).then(function(page){ return page.getTextContent(); })
+          .then(function(tc){ return tc.items.map(function(it){ return it.str; }).join(" "); }));
+      }
+      return Promise.all(pages);
+    }).then(function(texts){ inputEl.value = texts.join("\n\n"); render(); })
+    .catch(function(){ alert("Could not read that PDF. Paste the text instead."); });
+    return;
+  }
+  var reader = new FileReader();
+  reader.onload = function(){ inputEl.value = String(reader.result || ""); render(); };
+  reader.readAsText(file);
+}
+document.querySelectorAll("[data-widthbtn]").forEach(function(b){
+  b.addEventListener("click", function(){
+    document.body.dataset.width = b.dataset.widthbtn;
+    document.querySelectorAll("[data-widthbtn]").forEach(function(x){
+      x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+  });
+});
+var focusBtn = document.getElementById("focusBtn");
+function toggleFocus(){
+  document.body.classList.toggle("focusmode");
+  focusBtn.setAttribute("aria-pressed", document.body.classList.contains("focusmode") ? "true" : "false");
+}
+focusBtn.addEventListener("click", toggleFocus);
+var colorsBtn = document.getElementById("colorsBtn");
+colorsBtn.addEventListener("click", function(){
+  colorsOn = !colorsOn;
+  colorsBtn.setAttribute("aria-pressed", colorsOn ? "true" : "false");
+  render();
+});
+document.getElementById("themeBtn").addEventListener("click", function(){
+  var html = document.documentElement;
+  html.dataset.theme = html.dataset.theme === "dark" ? "light" : "dark";
+  try{ localStorage.setItem("codeshape-theme", html.dataset.theme); }catch(e){}
+});
+document.getElementById("legendBtn").addEventListener("click", function(){
+  document.getElementById("legendDialog").showModal(); });
+document.getElementById("legendClose").addEventListener("click", function(){
+  document.getElementById("legendDialog").close(); });
+document.getElementById("aaBtn").addEventListener("click", function(){
+  document.getElementById("aaDialog").showModal(); });
+document.getElementById("aaClose").addEventListener("click", function(){
+  document.getElementById("aaDialog").close(); });
+
+var FONTS = {mono:'ui-monospace,Menlo,Consolas,monospace',
+  sans:'-apple-system,"Segoe UI",Roboto,sans-serif', serif:'Georgia,"Times New Roman",serif'};
+function applyAa(){
+  outputEl.style.fontSize = document.getElementById("optSize").value + "px";
+  outputEl.style.lineHeight = document.getElementById("optLH").value;
+  outputEl.style.letterSpacing = document.getElementById("optLS").value + "em";
+  outputEl.style.fontFamily = FONTS[document.getElementById("optFont").value];
+  outputEl.style.setProperty("--paragap", document.getElementById("optGap").value + "px");
+  document.querySelectorAll(".para").forEach(function(p){
+    p.style.marginBottom = document.getElementById("optGap").value + "px"; });
+}
+["optSize","optLH","optGap","optLS","optFont"].forEach(function(id){
+  document.getElementById(id).addEventListener("input", applyAa); });
+document.getElementById("aaReset").addEventListener("click", function(){
+  document.getElementById("optSize").value = 14; document.getElementById("optLH").value = 1.6;
+  document.getElementById("optGap").value = 12; document.getElementById("optLS").value = 0;
+  document.getElementById("optFont").value = "mono"; applyAa(); });
+
+document.addEventListener("keydown", function(e){
+  if(e.target === inputEl || e.metaKey || e.ctrlKey || e.altKey) return;
+  if(e.key === "j" || e.key === "k"){
+    var next = currentLine + (e.key === "j" ? 1 : -1);
+    if(next >= 0 && next < allLines.length){ setCurrent(allLines[next]);
+      allLines[next].scrollIntoView({block:"nearest"}); }
+  } else if(e.key === "f"){ toggleFocus(); }
+  else if(e.key === "z"){
+    var cur = allLines[currentLine];
+    if(cur && cur.parentElement && cur.parentElement.classList.contains("para")){
+      toggleFold(cur.parentElement, cur.parentElement.querySelector(".foldbtn")); }
+  }
+});
+
+/* ---------- bookmarklet ---------- */
+(function(){
+  var base = location.origin + location.pathname;
+  var code = "javascript:(function(){var t='';var s=window.getSelection&&String(window.getSelection());" +
+    "if(s){t=s;}else{var el=document.querySelector('article')||document.querySelector('main')||document.body;" +
+    "var parts=[];el.querySelectorAll('h1,h2,h3,p').forEach(function(n){var x=n.innerText.trim();if(x)parts.push(x);});" +
+    "t=parts.join('\\n\\n');}t=t.replace(/\\[\\d+\\]/g,'').slice(0,12000);" +
+    "window.open('" + base + "#t='+encodeURIComponent(t),'_blank');})()";
+  document.getElementById("bookmarklet").setAttribute("href", code);
+})();
+
+/* ---------- init ---------- */
+(function(){
+  try{
+    var theme = localStorage.getItem("codeshape-theme");
+    if(theme) document.documentElement.dataset.theme = theme;
+  }catch(e){}
+  var fromHash = "";
+  if(location.hash.indexOf("#t=") === 0){
+    try{ fromHash = decodeURIComponent(location.hash.slice(3)); }catch(e){}
+  }
+  if(fromHash){ inputEl.value = fromHash; }
+  else {
+    var saved = "";
+    try{ saved = localStorage.getItem("codeshape-input") || ""; }catch(e){}
+    inputEl.value = saved || DEFAULT_TEXT;
+  }
+  applyAa(); render();
+})();
+</script>
+</body>
+</html>
