@@ -255,6 +255,24 @@ function splitClauses(sentence){
   });
   return cleaned;
 }
+/* Punctuation that ends up orphaned after a parenthetical is pulled out
+   (a line holding just "," or ".") belongs to the line before it: a leading
+   punctuation cluster migrates to the previous segment, and a segment that
+   was only punctuation disappears into it. */
+function fixOrphanedPunctuation(segments){
+  var out = [];
+  segments.forEach(function(seg){
+    var text = seg[0], m = text.match(/^([,.;:!?]+[)\]"'”’]*)\s*/);
+    if(m && out.length){
+      out[out.length - 1][0] += m[1];
+      text = text.slice(m[0].length).trim();
+      if(!text) return;
+      seg = [text, seg[1], seg[2]];
+    }
+    out.push(seg);
+  });
+  return out;
+}
 function reshape(text){
   /* returns paragraphs: arrays of lines {text, indent, heading, blank} */
   var paras = [], rawParas = text.replace(/\r\n?/g,"\n").split(/\n\s*\n/);
@@ -272,7 +290,7 @@ function reshape(text){
       paras.push(lines); return;
     }
     splitSentences(body).forEach(function(sent){
-      splitClauses(sent).forEach(function(seg){
+      fixOrphanedPunctuation(splitClauses(sent)).forEach(function(seg){
         lines.push({text:seg[0], indent:seg[1], heading:false});
       });
     });
