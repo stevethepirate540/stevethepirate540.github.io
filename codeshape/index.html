@@ -57,6 +57,9 @@
   .neg{color:#ff6b72;font-weight:600} html[data-theme="light"] .neg{color:#d92d34}
   .quote,.comment{color:var(--muted);font-style:italic}
   .heading{color:#c08af0;font-weight:700} html[data-theme="light"] .heading{color:#8e2fc0}
+  .imp{color:#e5c07b;font-weight:600} html[data-theme="light"] .imp{color:#946a00}
+  .phrase{text-decoration:underline dotted;text-underline-offset:3px}
+  .fade{opacity:.48}
   footer{max-width:1200px;margin:0 auto;padding:4px 14px 22px;color:var(--muted);font-size:13px;
     display:flex;flex-wrap:wrap;gap:14px;align-items:center}
   dialog{background:var(--surface);color:var(--text);border:1px solid var(--border);
@@ -79,6 +82,8 @@
     <button data-widthbtn="wide">Wide</button>
   </span>
   <button id="focusBtn" title="Focus mode (f)">Focus</button>
+  <button id="impBtn" aria-pressed="true" title="Highlight important words (hybrid scorer)">Important</button>
+  <button id="fadeBtn" aria-pressed="false" title="Fade unimportant words">Fade</button>
   <button id="aaBtn" title="Text size and spacing">Aa</button>
   <button id="colorsBtn" aria-pressed="true" title="Syntax colors">&lt;/&gt;</button>
   <button id="themeBtn" title="Toggle light / dark">&#9788;</button>
@@ -137,6 +142,7 @@
   <div><span class="neg">Negations</span> &mdash; not, never, no, none: words that flip meaning</div>
   <div><span class="quote">Quotes</span> &mdash; words inside quotation marks</div>
   <div><span class="comment">Comments</span> &mdash; text in (parentheses) and [brackets]</div>
+  <div><span class="imp">Important</span> &mdash; top-scoring words from the hybrid scorer (TF-IDF + TextRank + position + word shape). Repeated key phrases get a dotted underline.</div>
   <div class="row"><span></span><button id="legendClose">Done</button></div>
 </dialog>
 
@@ -215,23 +221,121 @@ function reshape(text){
   return paras;
 }
 
+/* ---------- hybrid importance scorer (no ML, no download) ----------
+   score(word) = 0.35 TF-IDF (sentence-level IDF inside this document)
+               + 0.35 TextRank (co-occurrence graph, window 4, PageRank)
+               + 0.15 position (heading / first paragraph / sentence-initial)
+               + 0.15 word shape (noun-like suffix, length, capitalization)
+   Repeated content-word bigrams are marked as key phrases. */
+var STOPWORDS = {};
+("a,an,the,and,or,but,of,at,by,for,with,about,into,through,during,before,after,above,below,to,from,up,down,in,out,on,off,over,under,again,further,once,here,there,all,any,both,each,few,more,most,other,some,such,only,own,same,so,than,too,very,can,will,just,should,now,i,you,he,she,it,we,they,am,is,are,was,were,be,been,being,have,has,had,having,do,does,did,doing,would,could,shall,may,might,must,this,that,these,those,my,your,his,her,its,our,their,me,him,us,them,what,which,who,whom,when,where,why,how,as,if,then,also,one,two,get,gets,got,make,makes,made,like,well,much,many,even,still,back,way,ways,thing,things,lot,bit,per,via,etc,using,used,use,across,within,without,upon,along,toward,towards,among,within,onto,per,vs,ie,eg,really,actually,probably,maybe,almost,always,never,often,sometimes,first,second,one,two,new,good,great,little,long,high,low,able,available,including,include,includes,based,known,called,seen,found,shown,around,between,throughout,despite,however,therefore,thus,hence,meanwhile,otherwise,instead,rather,quite,already,yet,either,neither,whether,though,although,since,because,unless,until,whenever,whereas,while,last,next,much,far,away,around, together")
+.split(",").forEach(function(w){ STOPWORDS[w.trim()] = 1; });
+var SCORES = {}, BIGRAMS = {}, IMP_THRESHOLD = 2, FADE_THRESHOLD = 0;
+var impOn = true, fadeOn = false;
+
+function contentWords(text){
+  return (text.toLowerCase().match(/[a-z][a-z0-9]*(?:'[a-z]+)?/g) || [])
+    .filter(function(w){ return w.length > 2 && !STOPWORDS[w] && !NEGATIONS[w] && !KEYWORDS[w]; });
+}
+function computeScores(text){
+  SCORES = {}; BIGRAMS = {};
+  var sentences = splitSentences(text.replace(/\n+/g, " "));
+  var paras = text.split(/\n\s*\n/);
+  var tf = {}, sentDf = {}, total = 0;
+  var sentWords = sentences.map(function(s){
+    var ws = contentWords(s), seen = {};
+    ws.forEach(function(w){ tf[w] = (tf[w]||0) + 1; total += 1; if(!seen[w]){ sentDf[w] = (sentDf[w]||0) + 1; seen[w] = 1; } });
+    return ws;
+  });
+  var words = Object.keys(tf);
+  if(!words.length){ IMP_THRESHOLD = 2; return; }
+  var N = Math.max(sentences.length, 1);
+  var tfidf = {};
+  words.forEach(function(w){ tfidf[w] = (tf[w]/total) * Math.log(1 + N / (sentDf[w]||1)); });
+  /* TextRank: undirected co-occurrence within a window of 4 content words */
+  var adj = {};
+  words.forEach(function(w){ adj[w] = {}; });
+  sentWords.forEach(function(ws){
+    for(var i = 0; i < ws.length; i++){
+      for(var j = i + 1; j < Math.min(ws.length, i + 4); j++){
+        if(ws[i] === ws[j]) continue;
+        adj[ws[i]][ws[j]] = (adj[ws[i]][ws[j]]||0) + 1;
+        adj[ws[j]][ws[i]] = (adj[ws[j]][ws[i]]||0) + 1;
+      }
+    }
+    for(var b = 0; b + 1 < ws.length; b++){
+      var bg = ws[b] + " " + ws[b+1];
+      BIGRAMS[bg] = (BIGRAMS[bg]||0) + 1;
+    }
+  });
+  Object.keys(BIGRAMS).forEach(function(bg){ if(BIGRAMS[bg] < 2) delete BIGRAMS[bg]; });
+  var rank = {}, d = 0.85;
+  words.forEach(function(w){ rank[w] = 1; });
+  for(var iter = 0; iter < 30; iter++){
+    var next = {};
+    words.forEach(function(w){
+      var sum = 0, nbrs = Object.keys(adj[w]);
+      nbrs.forEach(function(nb){
+        var outSum = Object.keys(adj[nb]).reduce(function(a,k){ return a + adj[nb][k]; }, 0);
+        if(outSum) sum += adj[w][nb] / outSum * rank[nb];
+      });
+      next[w] = (1 - d) + d * sum;
+    });
+    rank = next;
+  }
+  /* position: heading words, first-paragraph words, sentence-initial content words */
+  var posBonus = {};
+  if(paras.length){
+    contentWords(paras[0]).forEach(function(w){ posBonus[w] = Math.max(posBonus[w]||0, 0.6); });
+    var firstLine = (paras[0].split("\n")[0] || "");
+    contentWords(firstLine).forEach(function(w){ posBonus[w] = 1; });
+  }
+  sentWords.forEach(function(ws){ if(ws.length) posBonus[ws[0]] = Math.max(posBonus[ws[0]]||0, 0.5); });
+  function norm(obj){
+    var vals = words.map(function(w){ return obj[w] || 0; });
+    var mx = Math.max.apply(null, vals.concat([1e-9]));
+    var out = {}; words.forEach(function(w){ out[w] = (obj[w]||0) / mx; }); return out;
+  }
+  var nTfidf = norm(tfidf), nRank = norm(rank);
+  words.forEach(function(w){
+    var shape = 0;
+    if(/(tion|sion|ness|ity|ment|ance|ence|ship|logy|ics)$/.test(w)) shape += 0.7;
+    if(w.length >= 7) shape += 0.3;
+    SCORES[w] = 0.35 * nTfidf[w] + 0.35 * nRank[w] + 0.15 * (posBonus[w]||0) + 0.15 * Math.min(shape, 1);
+  });
+  var sorted = words.map(function(w){ return SCORES[w]; }).sort(function(a,b){ return a - b; });
+  IMP_THRESHOLD = sorted[Math.floor(sorted.length * 0.82)] || 2;
+  FADE_THRESHOLD = sorted[Math.floor(sorted.length * 0.35)] || 0;
+}
+
 /* ---------- highlighting ---------- */
 function esc(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
 function highlight(seg){
   var tokenRe = /"[^"]*"|“[^”]*”|\d[\d,]*(?:\.\d+)?%?|[A-Za-z][A-Za-z0-9]*(?:'[A-Za-z]+)?|./gs;
-  var out = "", wordIndex = -1, m;
-  while((m = tokenRe.exec(seg)) !== null){
-    var w = m[0];
-    if(w.charAt(0) === '"' || w.charAt(0) === "“"){ out += '<span class="quote">' + esc(w) + "</span>"; continue; }
-    if(/^\d[\d,]*(?:\.\d+)?%?$/.test(w)){ out += '<span class="numv">' + esc(w) + "</span>"; continue; }
-    if(!/^[A-Za-z][A-Za-z0-9]*(?:'[A-Za-z]+)?$/.test(w)){ out += esc(w); continue; }
-    wordIndex += 1;
-    var lw = w.toLowerCase();
-    if(NEGATIONS[lw]){ out += '<span class="neg">' + esc(w) + "</span>"; }
-    else if(KEYWORDS[lw]){ out += '<span class="kw">' + esc(w) + "</span>"; }
-    else if(/^[A-Z]/.test(w) && wordIndex > 0){ out += '<span class="name">' + esc(w) + "</span>"; }
-    else { out += esc(w); }
+  var toks = [], m;
+  while((m = tokenRe.exec(seg)) !== null){ toks.push(m[0]); }
+  /* mark tokens that belong to a repeated key phrase (segment-local pairs) */
+  var phraseIdx = {};
+  var wordToks = toks.map(function(t, i){ return /^[A-Za-z]/.test(t) ? i : -1; }).filter(function(i){ return i >= 0; });
+  for(var k = 0; k + 1 < wordToks.length; k++){
+    var a = toks[wordToks[k]].toLowerCase(), b = toks[wordToks[k+1]].toLowerCase();
+    if(BIGRAMS[a + " " + b]){ phraseIdx[wordToks[k]] = 1; phraseIdx[wordToks[k+1]] = 1; }
   }
+  var out = "", wordIndex = -1;
+  toks.forEach(function(w, ti){
+    if(w.charAt(0) === '"' || w.charAt(0) === "“"){ out += '<span class="quote">' + esc(w) + "</span>"; return; }
+    if(/^\d[\d,]*(?:\.\d+)?%?$/.test(w)){ out += '<span class="numv">' + esc(w) + "</span>"; return; }
+    if(!/^[A-Za-z][A-Za-z0-9]*(?:'[A-Za-z]+)?$/.test(w)){ out += esc(w); return; }
+    wordIndex += 1;
+    var lw = w.toLowerCase(), cls = "", inner = esc(w);
+    if(NEGATIONS[lw]){ cls = "neg"; }
+    else if(KEYWORDS[lw]){ cls = "kw"; }
+    else if(/^[A-Z]/.test(w) && wordIndex > 0){ cls = "name"; }
+    else if(impOn && SCORES[lw] !== undefined && SCORES[lw] >= IMP_THRESHOLD){ cls = "imp"; }
+    else if(fadeOn && (STOPWORDS[lw] || (SCORES[lw] !== undefined && SCORES[lw] <= FADE_THRESHOLD))){ cls = "fade"; }
+    if(phraseIdx[ti] && cls !== "neg"){ cls = (cls ? cls + " " : "") + "phrase"; }
+    out += cls ? '<span class="' + cls + '">' + inner + "</span>" : inner;
+  });
   return out;
 }
 
@@ -250,6 +354,7 @@ var DEFAULT_TEXT = [
 
 function render(){
   var text = inputEl.value;
+  computeScores(text);
   var paras = reshape(text);
   allLines = [];
   outputEl.innerHTML = "";
@@ -371,6 +476,18 @@ var colorsBtn = document.getElementById("colorsBtn");
 colorsBtn.addEventListener("click", function(){
   colorsOn = !colorsOn;
   colorsBtn.setAttribute("aria-pressed", colorsOn ? "true" : "false");
+  render();
+});
+var impBtn = document.getElementById("impBtn");
+impBtn.addEventListener("click", function(){
+  impOn = !impOn;
+  impBtn.setAttribute("aria-pressed", impOn ? "true" : "false");
+  render();
+});
+var fadeBtn = document.getElementById("fadeBtn");
+fadeBtn.addEventListener("click", function(){
+  fadeOn = !fadeOn;
+  fadeBtn.setAttribute("aria-pressed", fadeOn ? "true" : "false");
   render();
 });
 document.getElementById("themeBtn").addEventListener("click", function(){
