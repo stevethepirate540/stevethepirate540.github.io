@@ -987,6 +987,17 @@ document.addEventListener("keydown", function(e){
     try{ wt = decodeURIComponent(location.hash.slice(6)); }catch(e){}
     if(wt){ setWikiMode(true); document.getElementById("wikiSearch").value = wt; loadWikiArticle(wt); }
   }
+  window.addEventListener("hashchange", function(){
+    if(location.hash.indexOf("#wiki=") === 0){
+      var t2 = "";
+      try{ t2 = decodeURIComponent(location.hash.slice(6)); }catch(e){}
+      if(t2 && t2 !== wikiTitle){
+        setWikiMode(true);
+        document.getElementById("wikiSearch").value = t2;
+        loadWikiArticle(t2);
+      }
+    }
+  });
 })();
 </script>
 </body>
