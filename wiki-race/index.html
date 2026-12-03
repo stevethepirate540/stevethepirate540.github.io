@@ -68,7 +68,7 @@
 <body>
 <header>
   <div class="logo">wiki<span>race</span></div>
-  <span class="badge" id="modeBadge">transport: <b>same-browser demo</b></span>
+  <span class="badge" id="modeBadge">transport: <b>checking…</b></span>
   <span class="badge" id="roomBadge" style="display:none">room <b id="roomCodeLabel"></b></span>
   <span class="badge" id="meBadge" style="display:none"></span>
   <span style="flex:1"></span>
@@ -295,6 +295,10 @@ function makeSupabaseRT(code, onMsg, onRoster){
     leave: function(){ try{ client.removeChannel(channel); }catch(e){} }
   };
 }
+
+/* lobby badge: reflect the configured transport, not the pre-room default */
+(function(){ var ok = !!(WR_CONFIG.supabaseUrl && WR_CONFIG.supabaseAnonKey && window.supabase);
+  $("modeBadge").innerHTML = "transport: <b>" + (ok ? "internet (Supabase)" : "same-browser demo") + "</b>"; })();
 
 /* ================= ROOM FLOW ================= */
 function enterRoom(code, host){
