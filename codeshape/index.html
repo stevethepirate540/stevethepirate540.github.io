@@ -588,18 +588,50 @@ function toggleFold(group, btn){
   }
 }
 
+/* ---------- URL hash params: #width=wide&wiki=Octopus&t=<text> ---------- */
+function getHashParams(){
+  var map = {}, h = location.hash.replace(/^#/, "");
+  h.split("&").forEach(function(part){
+    if(!part) return;
+    var i = part.indexOf("=");
+    if(i < 0){ map[part] = ""; return; }
+    try{ map[part.slice(0, i)] = decodeURIComponent(part.slice(i + 1)); }catch(e){}
+  });
+  return map;
+}
+function setHashParams(updates){
+  var map = getHashParams();
+  Object.keys(updates).forEach(function(k){
+    if(updates[k] === null) delete map[k]; else map[k] = updates[k];
+  });
+  var h = Object.keys(map).map(function(k){
+    return k + "=" + encodeURIComponent(map[k]);
+  }).join("&");
+  try{ history.replaceState(null, "", h ? "#" + h : location.pathname + location.search); }catch(e){}
+}
+function setWidth(w){
+  if(["narrow","normal","wide"].indexOf(w) < 0) w = "normal";
+  document.body.dataset.width = w;
+  document.querySelectorAll("[data-widthbtn]").forEach(function(x){
+    x.setAttribute("aria-pressed", x.dataset.widthbtn === w ? "true" : "false"); });
+}
+
 /* ---------- wiki mode ---------- */
 var wikiOn = false, wikiSections = [], wikiTitle = "", wikiUrl = "", wikiHistory = [], wikiHistIdx = -1;
 var WIKI_SKIP = {"see also":1,"references":1,"notes":1,"bibliography":1,"external links":1,
   "further reading":1,"sources":1,"citations":1,"footnotes":1};
 function renderCurrent(){ if(wikiOn && wikiSections.length){ renderWiki(); } else if(!wikiOn){ render(); } }
 var wikiBtn = document.getElementById("wikiBtn");
-function setWikiMode(on){
+function setWikiMode(on, skipHash){
   wikiOn = on;
   wikiBtn.setAttribute("aria-pressed", on ? "true" : "false");
   document.getElementById("wikiPane").style.display = on ? "" : "none";
   document.getElementById("inputHead").style.display = on ? "none" : "";
   inputEl.style.display = on ? "none" : "";
+  if(!skipHash){
+    if(on) setHashParams({wiki: wikiTitle || ""});
+    else setHashParams({wiki: null});
+  }
   if(on){ if(wikiSections.length) renderWiki(); }
   else { render(); }
 }
@@ -659,7 +691,7 @@ function loadWikiArticle(title, push, isFallback){
       wikiHistory = wikiHistory.slice(0, wikiHistIdx + 1);
       wikiHistory.push(page.title); wikiHistIdx = wikiHistory.length - 1;
     }
-    try{ history.replaceState(null, "", "#wiki=" + encodeURIComponent(page.title)); }catch(e){}
+    setHashParams({wiki: page.title});
     var html = '<div class="wtitle">' + esc(page.title) + "</div>";
     if(page.thumbnail && page.thumbnail.source){
       html += '<img src="' + esc(page.thumbnail.source) + '" alt="">';
@@ -841,9 +873,8 @@ function loadFile(file){
 }
 document.querySelectorAll("[data-widthbtn]").forEach(function(b){
   b.addEventListener("click", function(){
-    document.body.dataset.width = b.dataset.widthbtn;
-    document.querySelectorAll("[data-widthbtn]").forEach(function(x){
-      x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+    setWidth(b.dataset.widthbtn);
+    setHashParams({width:b.dataset.widthbtn === "normal" ? null : b.dataset.widthbtn});
   });
 });
 var focusBtn = document.getElementById("focusBtn");
@@ -916,7 +947,10 @@ document.getElementById("downloadBtn").addEventListener("click", function(){
 });
 document.getElementById("shareBtn").addEventListener("click", function(){
   if(wikiOn && wikiTitle){
-    copyText(location.origin + location.pathname + "#wiki=" + encodeURIComponent(wikiTitle), this, "link copied");
+    var wp = getHashParams(), parts = [];
+    if(wp.width) parts.push("width=" + encodeURIComponent(wp.width));
+    parts.push("wiki=" + encodeURIComponent(wikiTitle));
+    copyText(location.origin + location.pathname + "#" + parts.join("&"), this, "link copied");
     return;
   }
   var url = location.origin + location.pathname + "#t=" + encodeURIComponent(inputEl.value);
@@ -994,32 +1028,32 @@ document.addEventListener("keydown", function(e){
   if("serviceWorker" in navigator){
     navigator.serviceWorker.register("sw.js").catch(function(){});
   }
-  var fromHash = "";
-  if(location.hash.indexOf("#t=") === 0){
-    try{ fromHash = decodeURIComponent(location.hash.slice(3)); }catch(e){}
-  }
-  if(fromHash){ inputEl.value = fromHash; }
+  var hp = getHashParams();
+  if(hp.width) setWidth(hp.width);
+  if(hp.t){ inputEl.value = hp.t; }
   else {
     var saved = "";
     try{ saved = localStorage.getItem("codeshape-input") || ""; }catch(e){}
     inputEl.value = saved || DEFAULT_TEXT;
   }
   applyAa(); render();
-  if(location.hash.indexOf("#wiki=") === 0){
-    var wt = "";
-    try{ wt = decodeURIComponent(location.hash.slice(6)); }catch(e){}
-    if(wt){ setWikiMode(true); document.getElementById("wikiSearch").value = wt; loadWikiArticle(wt); }
+  if("wiki" in hp){
+    setWikiMode(true, true);
+    if(hp.wiki){
+      document.getElementById("wikiSearch").value = hp.wiki;
+      loadWikiArticle(hp.wiki);
+    }
   }
   window.addEventListener("hashchange", function(){
-    if(location.hash.indexOf("#wiki=") === 0){
-      var t2 = "";
-      try{ t2 = decodeURIComponent(location.hash.slice(6)); }catch(e){}
-      if(t2 && t2 !== wikiTitle){
-        setWikiMode(true);
-        document.getElementById("wikiSearch").value = t2;
-        loadWikiArticle(t2);
+    var p = getHashParams();
+    if(p.width) setWidth(p.width);
+    if("wiki" in p){
+      if(!wikiOn) setWikiMode(true, true);
+      if(p.wiki && p.wiki !== wikiTitle){
+        document.getElementById("wikiSearch").value = p.wiki;
+        loadWikiArticle(p.wiki);
       }
-    }
+    } else if(wikiOn){ setWikiMode(false, true); }
   });
 })();
 </script>
