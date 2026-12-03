@@ -151,7 +151,7 @@
    Leave empty for the same-browser demo transport (BroadcastChannel). */
 window.WR_CONFIG = { supabaseUrl: "https://enbacayebigmgsxkoxwf.supabase.co", supabaseAnonKey: "sb_publishable_yCjlJBEby5U3zQK-TF1uog_AfwKEK-F" };
 </script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="supabase.js"></script>
 <script>
 "use strict";
 function $(id){ return document.getElementById(id); }
@@ -478,7 +478,7 @@ function renderPlayers(){
     return '<div class="player' + (p.id === me.id ? " me" : "") + (p.status === "finished" ? " finished" : "") + '">' +
       '<div class="nm"><span>' + esc(p.name) + (p.id === me.id ? " (you)" : "") + '</span><span>' + stat + "</span></div>" +
       '<div class="cur">' + esc(p.current || "-") + "</div>" +
-      '<div class="meta">' + p.clicks + " clicks</div>" +
+      '<div class="meta">' + p.clicks + (p.clicks === 1 ? " click" : " clicks") + "</div>" +
       (trail ? '<div class="trail">' + trail + "</div>" : "") + "</div>";
   }).join("");
 }
@@ -493,7 +493,7 @@ function showResults(){
   $("resultsBody").innerHTML = list.map(function(p, i){
     var head = (i + 1) + ". " + esc(p.name) + (p.id === me.id ? " (you)" : "") +
       " — " + (p.status === "finished" ? ("finished in " + fmtTime(p.finishMs)) : "still racing") +
-      " · " + p.clicks + " clicks";
+      " · " + p.clicks + (p.clicks === 1 ? " click" : " clicks");
     var trail = (p.trail || []).map(function(t){ return '<span class="chip">' + esc(t) + "</span>"; }).join(" ");
     return '<div class="result-row"><b>' + head + '</b><div class="trail">' + trail + "</div></div>";
   }).join("");
