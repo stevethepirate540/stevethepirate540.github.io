@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>codeshape: read prose like code</title>
+<meta name="description" content="Reshape prose like code: one clause per numbered line, indented subordinates, syntax colors and importance highlighting. Runs entirely in your browser.">
+<meta name="theme-color" content="#111318">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" type="image/png" href="icon-192.png">
 <!-- codeshape v2.1 - git-linked: pushes to this repo auto-deploy to Vercel (project codeshape-git) and GitHub Pages -->
 <style>
   :root{
@@ -60,7 +65,14 @@
   .heading{color:#c08af0;font-weight:700} html[data-theme="light"] .heading{color:#8e2fc0}
   .imp{color:#e5c07b;font-weight:600} html[data-theme="light"] .imp{color:#946a00}
   .phrase{text-decoration:underline dotted;text-underline-offset:3px}
-  .fade{opacity:.48}
+  .fade{opacity:var(--fadeop,.48)}
+  /* colorblind-safe palette (Okabe-Ito based) + non-color signals */
+  html[data-palette="cb"] .kw{color:#56b4e9} html[data-palette="cb"][data-theme="light"] .kw{color:#0072b2}
+  html[data-palette="cb"] .name{color:#00c896} html[data-palette="cb"][data-theme="light"] .name{color:#009e73}
+  html[data-palette="cb"] .numv{color:#e69f00} html[data-palette="cb"][data-theme="light"] .numv{color:#b26a00}
+  html[data-palette="cb"] .neg{color:#ff7a66;text-decoration:underline} html[data-palette="cb"][data-theme="light"] .neg{color:#d55e00}
+  html[data-palette="cb"] .imp{color:#f0e442;border-bottom:2px solid #f0e442} html[data-palette="cb"][data-theme="light"] .imp{color:#946700;border-bottom-color:#946700}
+  html[data-palette="cb"] .heading{color:#cc79a7} html[data-palette="cb"][data-theme="light"] .heading{color:#984ea3}
   footer{max-width:1200px;margin:0 auto;padding:4px 14px 22px;color:var(--muted);font-size:13px;
     display:flex;flex-wrap:wrap;gap:14px;align-items:center}
   dialog{background:var(--surface);color:var(--text);border:1px solid var(--border);
@@ -105,6 +117,9 @@
   <section class="pane">
     <div class="pane-head"><span>output.prose</span><span class="meta" id="lineCount"></span>
       <span class="spacer"></span>
+      <button id="copyBtn" title="Copy the reshaped plain text">copy</button>
+      <button id="downloadBtn" title="Download the reshaped plain text">download</button>
+      <button id="shareBtn" title="Copy a link that opens this text reshaped">share</button>
       <button id="legendBtn">colors</button>
     </div>
     <div id="output"></div>
@@ -131,6 +146,12 @@
       <option value="sans">Sans</option>
       <option value="serif">Serif</option>
     </select></div>
+  <div class="row"><label>Fade intensity</label><input type="range" id="optFade" min="0.15" max="0.85" step="0.01" value="0.48"></div>
+  <div class="row"><label>Palette</label>
+    <select id="optPalette">
+      <option value="default" selected>Default</option>
+      <option value="cb">Colorblind-safe</option>
+    </select></div>
   <div class="row"><button id="aaReset">Reset</button><button id="aaClose">Done</button></div>
 </dialog>
 
@@ -147,7 +168,7 @@
   <div class="row"><span></span><button id="legendClose">Done</button></div>
 </dialog>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="pdf.min.js"></script>
 <script>
 "use strict";
 /* ---------- reshaping (Gustav's codeshape logic, ported to JS) ---------- */
@@ -442,8 +463,7 @@ document.addEventListener("drop", function(e){
 function loadFile(file){
   if(/\.pdf$/i.test(file.name)){
     if(!window.pdfjsLib){ alert("PDF support could not load. Paste the text instead."); return; }
-    pdfjsLib.GlobalWorkerOptions.workerSrc =
-      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    pdfjsLib.GlobalWorkerOptions.workerSrc = "pdf.worker.min.js";
     file.arrayBuffer().then(function(buf){ return pdfjsLib.getDocument({data:buf}).promise; })
     .then(function(pdf){
       var pages = [];
@@ -491,6 +511,53 @@ fadeBtn.addEventListener("click", function(){
   fadeBtn.setAttribute("aria-pressed", fadeOn ? "true" : "false");
   render();
 });
+
+/* ---------- copy / download / share ---------- */
+function plainText(){
+  var paras = reshape(inputEl.value), out = [], n = 0;
+  paras.forEach(function(lines, pi){
+    if(pi > 0){ n += 1; out.push(String(n).padStart(3) + "  "); }
+    lines.forEach(function(line){
+      n += 1;
+      if(line.blank){ out.push(String(n).padStart(3) + "  "); }
+      else { out.push(String(n).padStart(3) + "  " + "  ".repeat(line.indent) + (line.heading ? "# " : "") + line.text); }
+    });
+  });
+  return out.join("\n");
+}
+function flash(btn, label){
+  var old = btn.textContent;
+  btn.textContent = label;
+  setTimeout(function(){ btn.textContent = old; }, 1600);
+}
+function copyText(t, btn, label){
+  function done(){ if(btn) flash(btn, label || "copied"); }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(t).then(done, function(){ fallback(); });
+  } else { fallback(); }
+  function fallback(){
+    var ta = document.createElement("textarea");
+    ta.value = t; document.body.appendChild(ta); ta.select();
+    try{ document.execCommand("copy"); done(); }catch(e){}
+    ta.remove();
+  }
+}
+document.getElementById("copyBtn").addEventListener("click", function(){
+  copyText(plainText(), this, "copied");
+});
+document.getElementById("downloadBtn").addEventListener("click", function(){
+  var blob = new Blob([plainText()], {type:"text/plain"});
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "output.prose.txt";
+  a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+  flash(this, "saved");
+});
+document.getElementById("shareBtn").addEventListener("click", function(){
+  var url = location.origin + location.pathname + "#t=" + encodeURIComponent(inputEl.value);
+  copyText(url, this, url.length > 8000 ? "copied (long link)" : "link copied");
+});
 document.getElementById("themeBtn").addEventListener("click", function(){
   var html = document.documentElement;
   html.dataset.theme = html.dataset.theme === "dark" ? "light" : "dark";
@@ -513,15 +580,19 @@ function applyAa(){
   outputEl.style.letterSpacing = document.getElementById("optLS").value + "em";
   outputEl.style.fontFamily = FONTS[document.getElementById("optFont").value];
   outputEl.style.setProperty("--paragap", document.getElementById("optGap").value + "px");
+  document.documentElement.style.setProperty("--fadeop", document.getElementById("optFade").value);
+  document.documentElement.dataset.palette = document.getElementById("optPalette").value;
+  try{ localStorage.setItem("codeshape-palette", document.getElementById("optPalette").value); }catch(e){}
   document.querySelectorAll(".para").forEach(function(p){
     p.style.marginBottom = document.getElementById("optGap").value + "px"; });
 }
-["optSize","optLH","optGap","optLS","optFont"].forEach(function(id){
+["optSize","optLH","optGap","optLS","optFont","optFade","optPalette"].forEach(function(id){
   document.getElementById(id).addEventListener("input", applyAa); });
 document.getElementById("aaReset").addEventListener("click", function(){
   document.getElementById("optSize").value = 14; document.getElementById("optLH").value = 1.6;
   document.getElementById("optGap").value = 12; document.getElementById("optLS").value = 0;
-  document.getElementById("optFont").value = "mono"; applyAa(); });
+  document.getElementById("optFont").value = "mono"; document.getElementById("optFade").value = 0.48;
+  document.getElementById("optPalette").value = "default"; applyAa(); });
 
 document.addEventListener("keydown", function(e){
   if(e.target === inputEl || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -553,7 +624,12 @@ document.addEventListener("keydown", function(e){
   try{
     var theme = localStorage.getItem("codeshape-theme");
     if(theme) document.documentElement.dataset.theme = theme;
+    var pal = localStorage.getItem("codeshape-palette");
+    if(pal) document.getElementById("optPalette").value = pal;
   }catch(e){}
+  if("serviceWorker" in navigator){
+    navigator.serviceWorker.register("sw.js").catch(function(){});
+  }
   var fromHash = "";
   if(location.hash.indexOf("#t=") === 0){
     try{ fromHash = decodeURIComponent(location.hash.slice(3)); }catch(e){}
