@@ -348,10 +348,27 @@ function onNetMsg(m){
   renderRoster();
 }
 function broadcastMyState(){
+  var mine = players[me.id];
+  if(mine){
+    mine.current = myCurrent || "-"; mine.clicks = myClicks; mine.trail = myTrail;
+    mine.status = myFinished ? "finished" : (race.active ? "racing" : "lobby");
+    mine.finishMs = myFinished ? (Date.now() - race.startAt) : null;
+    renderPlayers();
+  }
   if(!rt) return;
   rt.send("state", {current: myCurrent || "-", clicks: myClicks, trail: myTrail,
     status: myFinished ? "finished" : (race.active ? "racing" : "lobby"),
     finishMs: myFinished ? (Date.now() - race.startAt) : null});
+}
+function resolveTitle(title){
+  /* canonical title after Wikipedia redirects, e.g. Cephalopoda -> Cephalopod */
+  return wikiApi({action: "query", titles: title, redirects: 1})
+    .then(function(d){
+      var pages = d && d.query && d.query.pages;
+      var page = pages && Object.values(pages)[0];
+      return (page && page.title) || title;
+    })
+    .catch(function(){ return title; });
 }
 function renderRoster(){
   var names = Object.values(players).map(function(p){ return esc(p.name) + (p.id === me.id ? " (you)" : ""); });
@@ -521,9 +538,15 @@ $("startRaceBtn").addEventListener("click", function(){
   var s = $("startInput").value.trim(), t = $("targetInput").value.trim();
   if(!s || !t){ $("setupErr").textContent = "Pick a start and a target article."; return; }
   if(s.toLowerCase() === t.toLowerCase()){ $("setupErr").textContent = "Start and target must differ."; return; }
-  var startAt = Date.now() + 3500;
-  rt.send("start", {start: s, target: t, startAt: startAt});
-  beginRace(s, t, startAt);
+  $("setupErr").textContent = "";
+  $("startRaceBtn").disabled = true;
+  Promise.all([resolveTitle(s), resolveTitle(t)]).then(function(pair){
+    $("startRaceBtn").disabled = false;
+    if(pair[0] === pair[1]){ $("setupErr").textContent = "Start and target resolve to the same article."; return; }
+    var startAt = Date.now() + 3500;
+    rt.send("start", {start: pair[0], target: pair[1], startAt: startAt});
+    beginRace(pair[0], pair[1], startAt);
+  });
 });
 $("endRaceBtn").addEventListener("click", function(){
   if(rt) rt.send("results", {});
