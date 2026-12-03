@@ -298,7 +298,8 @@ function makeSupabaseRT(code, onMsg, onRoster){
 
 /* lobby badge: reflect the configured transport, not the pre-room default */
 (function(){ var ok = !!(WR_CONFIG.supabaseUrl && WR_CONFIG.supabaseAnonKey && window.supabase);
-  $("modeBadge").innerHTML = "transport: <b>" + (ok ? "internet (Supabase)" : "same-browser demo") + "</b>"; })();
+  $("modeBadge").innerHTML = "transport: <b>" + (ok ? "internet (Supabase)" : "same-browser demo") + "</b>";
+  if(ok) $("transportHint").innerHTML = "Internet multiplayer is on: share the room code with friends on any computer and race live."; })();
 
 /* ================= ROOM FLOW ================= */
 function enterRoom(code, host){
