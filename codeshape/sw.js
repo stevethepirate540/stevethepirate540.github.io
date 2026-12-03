@@ -2,7 +2,7 @@
    Same-origin only: cross-origin requests (e.g. the Wikipedia API) are
    never intercepted or cached. Pages are network-first so deployments
    land immediately; static assets are cache-first. */
-var CACHE = "codeshape-v8";
+var CACHE = "codeshape-v9";
 var ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./pdf.min.js", "./pdf.worker.min.js", "./compromise.min.js", "./icon.svg"];
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ASSETS); }).then(function () { return self.skipWaiting(); }));
